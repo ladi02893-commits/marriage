@@ -77,66 +77,23 @@ CREATE TABLE IF NOT EXISTS public.bureau_credit_transactions (
 
 CREATE INDEX IF NOT EXISTS bureau_credits_bureau_idx ON public.bureau_credit_transactions (bureau_id, created_at DESC);
 
--- 5. Enable Row Level Security
+-- 5. Enable Row Level Security and lock down direct public access (all queries run via server API routes)
 ALTER TABLE public.bureau_recharges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bureau_credit_transactions ENABLE ROW LEVEL SECURITY;
 
--- 6. RLS Policies: Recharges
-DROP POLICY IF EXISTS "Admins full access on bureau_recharges" ON public.bureau_recharges;
-CREATE POLICY "Admins full access on bureau_recharges"
-  ON public.bureau_recharges
-  FOR ALL
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.users
-      WHERE users.id = auth.uid() AND users.role IN ('SUPER_ADMIN', 'ADMIN')
-    )
-  );
+REVOKE ALL ON TABLE public.bureau_recharges FROM anon, authenticated;
+REVOKE ALL ON TABLE public.bureau_credit_transactions FROM anon, authenticated;
 
-DROP POLICY IF EXISTS "Bureaus view own recharges" ON public.bureau_recharges;
-CREATE POLICY "Bureaus view own recharges"
+DROP POLICY IF EXISTS deny_direct_bureau_recharges ON public.bureau_recharges;
+CREATE POLICY deny_direct_bureau_recharges
   ON public.bureau_recharges
-  FOR SELECT
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.marriage_bureaus
-      WHERE marriage_bureaus.id = bureau_recharges.bureau_id
-        AND marriage_bureaus.owner_user_id = auth.uid()
-    )
-  );
+  AS RESTRICTIVE FOR ALL TO anon, authenticated
+  USING (false)
+  WITH CHECK (false);
 
-DROP POLICY IF EXISTS "Bureaus insert own recharges" ON public.bureau_recharges;
-CREATE POLICY "Bureaus insert own recharges"
-  ON public.bureau_recharges
-  FOR INSERT
-  WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.marriage_bureaus
-      WHERE marriage_bureaus.id = bureau_recharges.bureau_id
-        AND marriage_bureaus.owner_user_id = auth.uid()
-    )
-  );
-
--- 7. RLS Policies: Credit Transactions
-DROP POLICY IF EXISTS "Admins full access on bureau_credit_transactions" ON public.bureau_credit_transactions;
-CREATE POLICY "Admins full access on bureau_credit_transactions"
+DROP POLICY IF EXISTS deny_direct_bureau_credit_transactions ON public.bureau_credit_transactions;
+CREATE POLICY deny_direct_bureau_credit_transactions
   ON public.bureau_credit_transactions
-  FOR ALL
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.users
-      WHERE users.id = auth.uid() AND users.role IN ('SUPER_ADMIN', 'ADMIN')
-    )
-  );
-
-DROP POLICY IF EXISTS "Bureaus view own credit transactions" ON public.bureau_credit_transactions;
-CREATE POLICY "Bureaus view own credit transactions"
-  ON public.bureau_credit_transactions
-  FOR SELECT
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.marriage_bureaus
-      WHERE marriage_bureaus.id = bureau_credit_transactions.bureau_id
-        AND marriage_bureaus.owner_user_id = auth.uid()
-    )
-  );
+  AS RESTRICTIVE FOR ALL TO anon, authenticated
+  USING (false)
+  WITH CHECK (false);

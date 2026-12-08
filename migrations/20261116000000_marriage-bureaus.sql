@@ -106,3 +106,12 @@ INSERT INTO public.marriage_bureaus (
     ARRAY['UK / UAE / US / Canada', 'Second-Generation Professionals'], 'ALL_PLATFORM', 'APPROVED', true
   )
 ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.marriage_bureaus ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.marriage_bureaus FROM anon, authenticated;
+DROP POLICY IF EXISTS deny_direct_marriage_bureaus ON public.marriage_bureaus;
+CREATE POLICY deny_direct_marriage_bureaus
+  ON public.marriage_bureaus
+  AS RESTRICTIVE FOR ALL TO anon, authenticated
+  USING (false)
+  WITH CHECK (false);
