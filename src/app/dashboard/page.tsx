@@ -26,7 +26,6 @@ export default function DashboardOverviewPage() {
     profiles,
     interests,
     favorites,
-    conversations,
     connectionQuota,
     bureaus,
     consultantRecommendations,
@@ -83,13 +82,6 @@ export default function DashboardOverviewPage() {
     (i) =>
       (currentProfile && (i.senderProfileId === currentProfile.id || i.senderId === currentProfile.userId)) ||
       (currentUser && i.senderId === currentUser.id)
-  );
-
-  const userConversations = conversations.filter(
-    (c) =>
-      c.participantAId === currentUser?.id ||
-      c.participantBId === currentUser?.id ||
-      (currentProfile && (c.participantAId === currentProfile.userId || c.participantBId === currentProfile.userId))
   );
 
   // Recommended Matches

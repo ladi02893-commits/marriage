@@ -136,7 +136,8 @@ export default function HomePage() {
               </h1>
 
               <p className="text-base sm:text-lg leading-relaxed text-muted-foreground max-w-2xl mx-auto lg:mx-0">
-                Connect with thousands of verified doctors, engineers, executives, and respected families across Pakistan & overseas. Powered by **fixed connection credits, dedicated senior family consultants, and strict privacy safeguards**.
+                Connect with thousands of verified doctors, engineers, executives, and respected families across Pakistan &amp; overseas. Powered by{' '}
+                <strong className="font-semibold text-foreground">fixed connection credits, dedicated senior family consultants, and strict privacy safeguards</strong>.
               </p>
 
               {/* CTAs */}

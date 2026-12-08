@@ -1,22 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_ROLES, rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
 import { dbAdmin } from '@/lib/db/server';
+import { extractUserAvatarPhoto } from '@/lib/user-dto';
 
 const INTEREST_SELECT =
   '*,sender:users!sender_id(name,avatar_url,profile_id_code,profile:matrimonial_profiles(display_name,photos:profile_photos(url,is_primary,is_approved))),receiver:users!receiver_id(name,avatar_url,profile_id_code,profile:matrimonial_profiles(display_name,photos:profile_photos(url,is_primary,is_approved)))';
-
-function extractPhoto(user: Record<string, any> | undefined): string | null {
-  if (!user) return null;
-  if (typeof user.avatar_url === 'string' && user.avatar_url) return user.avatar_url;
-  const profile = Array.isArray(user.profile) ? user.profile[0] : user.profile;
-  const photos = Array.isArray(profile?.photos) ? profile.photos : [];
-  const primary =
-    photos.find((p: Record<string, any>) => p.is_primary && p.is_approved) ??
-    photos.find((p: Record<string, any>) => p.is_approved) ??
-    photos.find((p: Record<string, any>) => p.is_primary) ??
-    photos[0];
-  return typeof primary?.url === 'string' ? primary.url : null;
-}
 
 function mapInterest(interest: Record<string, any>) {
   const sender = Array.isArray(interest.sender) ? interest.sender[0] : interest.sender;
@@ -30,9 +18,9 @@ function mapInterest(interest: Record<string, any>) {
     receiverProfileId: interest.receiver_profile_id,
     receiverProfileIdCode: receiver?.profile_id_code ?? undefined,
     senderName: sender?.name ?? 'Unknown',
-    senderPhoto: extractPhoto(sender),
+    senderPhoto: extractUserAvatarPhoto(sender),
     receiverName: receiver?.name ?? 'Unknown',
-    receiverPhoto: extractPhoto(receiver),
+    receiverPhoto: extractUserAvatarPhoto(receiver),
     createdAt: interest.created_at,
     updatedAt: interest.updated_at,
   };

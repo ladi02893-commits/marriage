@@ -69,18 +69,20 @@ export async function GET(request: NextRequest) {
       getUserBureauMap(),
       dbAdmin.database
         .from('users')
-        .select('id,name,email,gender,role,assigned_consultant_id,created_at,account_status,profile_id_code'),
+        .select('id,name,role,bureau_id,assigned_consultant_id,created_at,account_status,profile_id_code'),
       dbAdmin.database
         .from('matrimonial_profiles')
         .select('id,user_id,full_name,gender,city,approval_status,completion_percentage,created_at,updated_at'),
     ]);
 
+    if (usersRes.error) throw usersRes.error;
+    if (profilesRes.error) throw profilesRes.error;
+
     const allUsers = (usersRes.data ?? []) as Array<{
       id: string;
       name: string;
-      email: string;
-      gender?: string;
       role: string;
+      bureau_id?: string | null;
       assigned_consultant_id?: string | null;
       created_at: string;
       account_status?: string;
@@ -107,7 +109,7 @@ export async function GET(request: NextRequest) {
     const clientCounts = new Map<string, number>();
     for (const u of allUsers) {
       if (u.role === 'USER') {
-        const linkedBureauId = userBureauMap[u.id]?.bureauId || u.assigned_consultant_id || null;
+        const linkedBureauId = u.bureau_id || userBureauMap[u.id]?.bureauId || u.assigned_consultant_id || null;
         if (linkedBureauId) {
           clientCounts.set(linkedBureauId, (clientCounts.get(linkedBureauId) ?? 0) + 1);
         }
@@ -179,7 +181,7 @@ export async function GET(request: NextRequest) {
 
         const ownUserRecords = allUsers.filter((u) => {
           if (u.role !== 'USER') return false;
-          const link = userBureauMap[u.id]?.bureauId || u.assigned_consultant_id;
+          const link = u.bureau_id || userBureauMap[u.id]?.bureauId || u.assigned_consultant_id;
           return link === foundOwn.id;
         });
 

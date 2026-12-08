@@ -38,6 +38,7 @@ type BureauTab = 'overview' | 'clients' | 'add-client' | 'explore' | 'recharge' 
 export default function MarriageBureauPortalPage() {
   const router = useRouter();
   const {
+    isAuthLoading,
     currentUser,
     ownBureau,
     bureauPlans,
@@ -49,9 +50,6 @@ export default function MarriageBureauPortalPage() {
     submitBureauProfileForApproval,
     submitBureauRecharge,
     getDocumentSignedUrl,
-    bureauOverviewStats,
-    allRecharges,
-    platformMatchmakingStats,
     logout,
   } = useAuth();
 
@@ -275,7 +273,7 @@ export default function MarriageBureauPortalPage() {
       return;
     }
     setIsSubmittingCnic(true);
-    const ok = await submitBureauCnicVerification({
+    await submitBureauCnicVerification({
       cnicNumber: cnicNumber.trim(),
       cnicFrontKey,
       cnicBackKey,
@@ -394,6 +392,17 @@ export default function MarriageBureauPortalPage() {
     router.push('/login');
   };
 
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-background text-foreground">
+        <div className="flex items-center gap-3 text-sm font-semibold text-muted-foreground">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
+          <span>Loading Marriage Bureau Portal...</span>
+        </div>
+      </div>
+    );
+  }
+
   if (!currentUser) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 bg-background text-foreground">
@@ -434,7 +443,6 @@ export default function MarriageBureauPortalPage() {
   }
 
   const selectedPlanObj = bureauPlans.find((p) => p.slug === selectedRechargeSlug) || bureauPlans[0];
-  const isApproved = ownBureau?.approvalStatus === 'APPROVED';
 
   // Navigation Links
   const navItems = [

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import {
   Heart,
   CheckCircle2,
@@ -12,7 +12,6 @@ import {
   UserX,
   Bookmark,
   Phone,
-  Mail,
   Lock,
   Unlock,
   Crown,
@@ -21,7 +20,6 @@ import { useAuth } from '@/lib/auth-context';
 import { toast } from 'sonner';
 
 function ConnectionsHubContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get('tab') as 'received' | 'sent' | 'accepted' | 'favorites' | 'blocked' | null;
 

@@ -5,6 +5,25 @@ type DatabaseUser = Record<string, unknown> & {
   role: string;
 };
 
+export function extractUserAvatarPhoto(user: Record<string, any> | null | undefined): string | null {
+  if (!user) return null;
+  if (typeof user.avatar_url === 'string' && user.avatar_url) return user.avatar_url;
+  const rawProfile = (Array.isArray(user.profile) ? user.profile[0] : user.profile) as
+    | {
+        photos?: Array<{ url?: string; is_primary?: boolean; is_approved?: boolean }>;
+      }
+    | null
+    | undefined;
+  const photos = Array.isArray(rawProfile?.photos) ? rawProfile.photos : [];
+  const primary =
+    photos.find((p) => p.is_primary && p.is_approved)?.url ??
+    photos.find((p) => p.is_approved)?.url ??
+    photos.find((p) => p.is_primary)?.url ??
+    photos[0]?.url ??
+    null;
+  return typeof primary === 'string' ? primary : null;
+}
+
 export function toSafeUser(user: DatabaseUser) {
   const rawProfile = (Array.isArray(user.profile) ? user.profile[0] : user.profile) as
     | {
@@ -14,12 +33,6 @@ export function toSafeUser(user: DatabaseUser) {
       }
     | null
     | undefined;
-  const primaryPhoto =
-    rawProfile?.photos?.find((p) => p.is_primary && p.is_approved)?.url ??
-    rawProfile?.photos?.find((p) => p.is_approved)?.url ??
-    rawProfile?.photos?.find((p) => p.is_primary)?.url ??
-    rawProfile?.photos?.[0]?.url ??
-    null;
   return {
     id: user.id,
     email: user.email,
@@ -32,7 +45,7 @@ export function toSafeUser(user: DatabaseUser) {
     isVerified: user.is_verified ?? false,
     isWhatsappVerified: user.is_whatsapp_verified ?? false,
     isEmailVerified: user.is_email_verified ?? false,
-    avatarUrl: (user.avatar_url as string | null) ?? primaryPhoto,
+    avatarUrl: extractUserAvatarPhoto(user),
     profileId: rawProfile?.id ?? null,
     profileApprovalStatus: rawProfile?.approval_status ?? undefined,
     accountStatus: user.account_status ?? 'ACTIVE',

@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ShieldCheck, PhoneCall, Users, ArrowRight } from 'lucide-react';
+import { PhoneCall, Users, ArrowRight } from 'lucide-react';
 
 export default function MessagesRedirectPage() {
   const router = useRouter();

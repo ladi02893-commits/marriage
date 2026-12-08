@@ -46,7 +46,6 @@ export default function ProfileDetailPage() {
     toggleFavorite,
     isFavorited,
     interests,
-    startOrGetConversation,
     canViewContactDetails,
     connectionQuota,
     isContactUnlocked,

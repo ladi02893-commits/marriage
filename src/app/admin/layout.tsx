@@ -31,7 +31,7 @@ import { toast } from 'sonner';
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { currentUser, verifications, reports, paymentProofs, bureaus, refreshDatabase, logout } = useAuth();
+  const { currentUser, isAuthLoading, verifications, reports, paymentProofs, bureaus, refreshDatabase, logout } = useAuth();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -46,27 +46,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   // Real-time polling for the admin panel
   React.useEffect(() => {
-    // Initial fetch on mount
-    refreshDatabase();
-    
-    // Poll every 10 seconds
+    if (isAuthLoading || !currentUser || !['SUPER_ADMIN', 'ADMIN'].includes(currentUser.role)) return;
     const intervalId = setInterval(() => {
-      refreshDatabase();
+      void refreshDatabase();
     }, 10000);
-    
     return () => clearInterval(intervalId);
-  }, [refreshDatabase]);
+  }, [isAuthLoading, currentUser, refreshDatabase]);
 
   // Role & Access Security Guard
   React.useEffect(() => {
-    if (currentUser === null) {
-      // If logged out completely, send to login
-      const timeout = setTimeout(() => {
-        router.push('/login?returnTo=/admin');
-      }, 500);
-      return () => clearTimeout(timeout);
+    if (isAuthLoading) return;
+    if (!currentUser) {
+      router.replace('/login?returnTo=/admin');
+    } else if (!['SUPER_ADMIN', 'ADMIN'].includes(currentUser.role)) {
+      router.replace('/dashboard');
     }
-  }, [currentUser, router]);
+  }, [isAuthLoading, currentUser, router]);
 
   const pendingVerifsCount = verifications.filter((v) => v.status === 'PENDING').length;
   const pendingPaymentsCount = (paymentProofs || []).filter((p) => p.status === 'PENDING').length;
@@ -91,7 +86,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: 'Website Customization', href: '/admin/website-customization', icon: Palette },
   ];
 
-  if (currentUser && !['SUPER_ADMIN', 'ADMIN'].includes(currentUser.role)) {
+  if (isAuthLoading || !currentUser) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-zinc-950 text-zinc-100">
+        <div className="flex items-center gap-3 text-sm font-semibold">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
+          <span>Loading Admin Control Room...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!['SUPER_ADMIN', 'ADMIN'].includes(currentUser.role)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-zinc-950 text-white p-6">
         <div className="max-w-md w-full rounded-3xl border border-zinc-800 bg-zinc-900 p-8 text-center space-y-4 shadow-2xl">

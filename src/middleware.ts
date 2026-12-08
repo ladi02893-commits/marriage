@@ -12,7 +12,11 @@ export async function middleware(request: NextRequest) {
   try {
     const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ['HS256'] });
     if (typeof payload.userId !== 'string') return NextResponse.redirect(loginUrl);
-    if (request.nextUrl.pathname.startsWith('/admin') && !['SUPER_ADMIN', 'ADMIN'].includes(String(payload.role))) {
+    const role = String(payload.role);
+    if (request.nextUrl.pathname.startsWith('/admin') && !['SUPER_ADMIN', 'ADMIN'].includes(role)) {
+      return NextResponse.redirect(new URL('/dashboard', request.url));
+    }
+    if (request.nextUrl.pathname.startsWith('/bureau') && !['BUREAU', 'CONSULTANT', 'ADMIN', 'SUPER_ADMIN'].includes(role)) {
       return NextResponse.redirect(new URL('/dashboard', request.url));
     }
     return NextResponse.next();

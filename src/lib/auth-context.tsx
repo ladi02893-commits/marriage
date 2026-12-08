@@ -38,6 +38,7 @@ import {
   VerificationRequest,
 } from './types';
 import { PUBLIC_BUREAU_PLANS, PUBLIC_BUREAUS, PUBLIC_CMS, PUBLIC_EXTRA_PACKS, PUBLIC_PLANS, PUBLIC_SETTINGS } from './public-config';
+import { extractUserAvatarPhoto } from './user-dto';
 
 type ApiRecord = Record<string, any>;
 
@@ -61,16 +62,7 @@ async function apiRequest<T = ApiRecord>(url: string, init?: RequestInit): Promi
 }
 
 function getParticipantPhoto(participant: ApiRecord | undefined): string | undefined {
-  if (!participant) return undefined;
-  if (typeof participant.avatar_url === 'string' && participant.avatar_url) return participant.avatar_url;
-  const prof = Array.isArray(participant.profile) ? participant.profile[0] : participant.profile;
-  const photos = Array.isArray(prof?.photos) ? prof.photos : [];
-  const primary =
-    photos.find((p: ApiRecord) => p.is_primary && p.is_approved) ??
-    photos.find((p: ApiRecord) => p.is_approved) ??
-    photos.find((p: ApiRecord) => p.is_primary) ??
-    photos[0];
-  return typeof primary?.url === 'string' ? primary.url : undefined;
+  return extractUserAvatarPhoto(participant) ?? undefined;
 }
 
 function camelConversation(row: ApiRecord, currentUserId?: string): Conversation {
@@ -108,6 +100,7 @@ function camelMessage(row: ApiRecord): ChatMessage {
 }
 
 function useAuthValue() {
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [currentProfile, setCurrentProfile] = useState<MatrimonialProfile | null>(null);
   const [users, setUsers] = useState<User[]>([]);
@@ -260,12 +253,18 @@ function useAuthValue() {
         }
       } catch (error) {
         console.error('Session load failed:', error);
+      } finally {
+        if (mounted) setIsAuthLoading(false);
       }
     })();
     return () => { mounted = false; };
   }, []);
 
-  useEffect(() => { void refreshDatabase(); }, [refreshDatabase]);
+  useEffect(() => {
+    if (!isAuthLoading) {
+      void refreshDatabase();
+    }
+  }, [isAuthLoading, refreshDatabase]);
 
   const getDocumentSignedUrl = useCallback(
     async (storageKey: string, bucket = 'verification-documents'): Promise<string | null> => {
@@ -636,6 +635,7 @@ function useAuthValue() {
   ));
 
   return {
+    isAuthLoading,
     currentUser, currentProfile, users, profiles, interests, favorites, conversations, messages, notifications,
     plans, extraPacks, invoices, verifications, reports, tickets, coupons, cms, auditLogs, settings,
     paymentProofs, receivingAccounts, connectionTransactions, consultants, bureaus, bureauPlans, ownBureau, consultantRecommendations,
