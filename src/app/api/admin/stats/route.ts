@@ -1,20 +1,20 @@
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 export async function GET() {
   const auth = await requireAdmin();
   if (auth.response) return auth.response;
   try {
     const results = await Promise.all([
-      insforgeAdmin.database.from('users').select('id', { count: 'exact', head: true }),
-      insforgeAdmin.database.from('users').select('id', { count: 'exact', head: true }).eq('is_verified', true),
-      insforgeAdmin.database.from('users').select('id', { count: 'exact', head: true }).neq('subscription_tier', 'FREE'),
-      insforgeAdmin.database.from('verification_requests').select('id', { count: 'exact', head: true }).eq('status', 'PENDING'),
-      insforgeAdmin.database.from('abuse_reports').select('id', { count: 'exact', head: true }).eq('status', 'OPEN'),
-      insforgeAdmin.database.from('payment_proofs').select('id', { count: 'exact', head: true }).eq('status', 'PENDING'),
-      insforgeAdmin.database.from('payment_proofs').select('amount').eq('status', 'VERIFIED'),
-      insforgeAdmin.database.from('matrimonial_profiles').select('id', { count: 'exact', head: true }),
+      dbAdmin.database.from('users').select('id', { count: 'exact', head: true }),
+      dbAdmin.database.from('users').select('id', { count: 'exact', head: true }).eq('is_verified', true),
+      dbAdmin.database.from('users').select('id', { count: 'exact', head: true }).neq('subscription_tier', 'FREE'),
+      dbAdmin.database.from('verification_requests').select('id', { count: 'exact', head: true }).eq('status', 'PENDING'),
+      dbAdmin.database.from('abuse_reports').select('id', { count: 'exact', head: true }).eq('status', 'OPEN'),
+      dbAdmin.database.from('payment_proofs').select('id', { count: 'exact', head: true }).eq('status', 'PENDING'),
+      dbAdmin.database.from('payment_proofs').select('amount').eq('status', 'VERIFIED'),
+      dbAdmin.database.from('matrimonial_profiles').select('id', { count: 'exact', head: true }),
     ]);
     const firstError = results.find((result) => result.error)?.error;
     if (firstError) throw firstError;

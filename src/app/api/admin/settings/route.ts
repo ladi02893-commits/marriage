@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin, rejectCrossSiteMutation } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { PUBLIC_SETTINGS } from '@/lib/public-config';
 import { SystemSettings } from '@/lib/types';
 
@@ -17,12 +17,12 @@ interface DbSystemSettings {
 export async function GET() {
   try {
     const [settingsRes, cmsRes] = await Promise.all([
-      insforgeAdmin.database
+      dbAdmin.database
         .from('system_settings')
         .select('*')
         .eq('id', 'default-settings')
         .maybeSingle(),
-      insforgeAdmin.database
+      dbAdmin.database
         .from('cms_contents')
         .select('data')
         .eq('key', 'system_settings_extended')
@@ -84,14 +84,14 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (Object.keys(coreUpdate).length > 0) {
-      const { error: settingsError } = await insforgeAdmin.database
+      const { error: settingsError } = await dbAdmin.database
         .from('system_settings')
         .upsert([{ id: 'default-settings', ...coreUpdate, updated_at: new Date().toISOString() }], { onConflict: 'id' });
       if (settingsError) throw settingsError;
     }
 
     // 2. Persist extended settings to cms_contents table so nothing is lost
-    const { data: existingCms } = await insforgeAdmin.database
+    const { data: existingCms } = await dbAdmin.database
       .from('cms_contents')
       .select('data')
       .eq('key', 'system_settings_extended')
@@ -104,7 +104,7 @@ export async function PATCH(request: NextRequest) {
       ...(freeLimit !== undefined ? { freeTierConnectionsLimit: freeLimit, freeTierMonthlyInterestLimit: freeLimit } : {}),
     };
 
-    const { error: cmsError } = await insforgeAdmin.database
+    const { error: cmsError } = await dbAdmin.database
       .from('cms_contents')
       .upsert([{
         key: 'system_settings_extended',

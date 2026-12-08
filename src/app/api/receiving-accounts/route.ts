@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_ROLES, rejectCrossSiteMutation, requireAdmin } from '@/lib/api-auth';
 import { getCurrentUserFromCookies } from '@/lib/auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 const ALLOWED_PROVIDERS = ['BANK_TRANSFER', 'JAZZCASH', 'EASYPAISA', 'RAAST', 'SADAPAY', 'NAYAPAY', 'OTHER'];
 
@@ -21,7 +21,7 @@ function mapAccount(account: Record<string, any>) {
 export async function GET() {
   try {
     const user = await getCurrentUserFromCookies();
-    let query = insforgeAdmin.database.from('receiving_accounts').select('*');
+    let query = dbAdmin.database.from('receiving_accounts').select('*');
     if (!user || !ADMIN_ROLES.has(user.role)) query = query.eq('is_active', true);
     const { data, error } = await query.order('is_primary', { ascending: false }).order('created_at', { ascending: true });
     if (error) throw error;
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     if (!ALLOWED_PROVIDERS.includes(provider) || !bankName || !accountTitle || !accountNumber) {
       return NextResponse.json({ success: false, error: 'Complete receiving account details are required.' }, { status: 400 });
     }
-    const { data, error } = await insforgeAdmin.database.from('receiving_accounts').insert([{
+    const { data, error } = await dbAdmin.database.from('receiving_accounts').insert([{
       provider, bank_name: bankName, account_title: accountTitle, account_number: accountNumber,
       iban: typeof body.iban === 'string' ? body.iban.trim().slice(0, 60) || null : null,
       branch_name: typeof body.branchName === 'string' ? body.branchName.trim().slice(0, 120) || null : null,
@@ -87,7 +87,7 @@ export async function PATCH(request: NextRequest) {
     }
     if (typeof body.isActive === 'boolean') update.is_active = body.isActive;
     if (typeof body.isPrimary === 'boolean') update.is_primary = body.isPrimary;
-    const { data, error } = await insforgeAdmin.database.from('receiving_accounts').update(update).eq('id', body.id).select().single();
+    const { data, error } = await dbAdmin.database.from('receiving_accounts').update(update).eq('id', body.id).select().single();
     if (error) throw error;
     return NextResponse.json({ success: true, data: mapAccount(data) });
   } catch (error) {
@@ -103,7 +103,7 @@ export async function DELETE(request: NextRequest) {
   if (auth.response) return auth.response;
   const id = request.nextUrl.searchParams.get('id');
   if (!id) return NextResponse.json({ success: false, error: 'Account ID is required.' }, { status: 400 });
-  const { error } = await insforgeAdmin.database.from('receiving_accounts').delete().eq('id', id);
+  const { error } = await dbAdmin.database.from('receiving_accounts').delete().eq('id', id);
   if (error) return NextResponse.json({ success: false, error: 'Receiving account could not be deleted.' }, { status: 500 });
   return NextResponse.json({ success: true });
 }

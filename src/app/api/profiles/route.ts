@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_ROLES, BUREAU_ROLES, rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
 import { getCurrentUserFromCookies } from '@/lib/auth';
 import { getBureausRegistry, getUserBureauMap, linkUserToBureau } from '@/lib/bureau-store';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { toProfileDto } from '@/lib/profile-dto';
 
 const PROFILE_SELECT = '*,photos:profile_photos(*),educationCareer:education_careers(*),lifestyle:lifestyles(*),familyInfo:family_infos(*),partnerPreferences:partner_preferences(*),privacySettings:privacy_settings(*),user:users(id,phone,whatsapp_number,profile_id_code,is_verified,is_whatsapp_verified,is_email_verified,account_status,assigned_consultant_id)';
@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
         ? bureaus.find((b) => b.ownerUserId === currentUser.id || b.id === currentUser.assigned_consultant_id)
         : undefined;
 
-    let query = insforgeAdmin.database.from('matrimonial_profiles').select(PROFILE_SELECT);
+    let query = dbAdmin.database.from('matrimonial_profiles').select(PROFILE_SELECT);
     if (!currentUser) {
       query = query.eq('approval_status', 'APPROVED');
     } else if (!isAdmin && !ownBureau) {
@@ -82,12 +82,12 @@ export async function GET(request: NextRequest) {
     if (currentUser) {
       connectedUserIds.add(currentUser.id);
       const [{ data: accepted, error: acceptedError }, { data: ownProf }] = await Promise.all([
-        insforgeAdmin.database
+        dbAdmin.database
           .from('interest_requests')
           .select('sender_id,receiver_id')
           .eq('status', 'ACCEPTED')
           .or(`sender_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`),
-        insforgeAdmin.database
+        dbAdmin.database
           .from('matrimonial_profiles')
           .select('gender')
           .eq('user_id', currentUser.id)
@@ -175,7 +175,7 @@ export async function PATCH(request: NextRequest) {
     if (typeof body.id !== 'string') {
       return NextResponse.json({ success: false, error: 'Profile ID is required.' }, { status: 400 });
     }
-    const { data: existing, error: existingError } = await insforgeAdmin.database
+    const { data: existing, error: existingError } = await dbAdmin.database
       .from('matrimonial_profiles').select('id,user_id').eq('id', body.id).maybeSingle();
     if (existingError) throw existingError;
     if (!existing) return NextResponse.json({ success: false, error: 'Profile not found.' }, { status: 404 });
@@ -185,7 +185,7 @@ export async function PATCH(request: NextRequest) {
       const [bureaus, userBureauMap, targetUserRes] = await Promise.all([
         getBureausRegistry(),
         getUserBureauMap(),
-        insforgeAdmin.database.from('users').select('assigned_consultant_id').eq('id', existing.user_id).maybeSingle(),
+        dbAdmin.database.from('users').select('assigned_consultant_id').eq('id', existing.user_id).maybeSingle(),
       ]);
       const ownBureau = bureaus.find((b) => b.ownerUserId === auth.user.id || b.id === auth.user.assigned_consultant_id);
       const targetBureauId = userBureauMap[existing.user_id]?.bureauId || targetUserRes.data?.assigned_consultant_id;
@@ -241,7 +241,7 @@ export async function PATCH(request: NextRequest) {
       userContactUpdate.whatsapp_number = body.whatsappNumber.trim().slice(0, 30);
     }
     if (Object.keys(userContactUpdate).length > 0) {
-      const { error: userUpdateError } = await insforgeAdmin.database
+      const { error: userUpdateError } = await dbAdmin.database
         .from('users')
         .update(userContactUpdate)
         .eq('id', existing.user_id);
@@ -282,7 +282,7 @@ export async function PATCH(request: NextRequest) {
     const relatedWrites = [];
     if (body.educationCareer && typeof body.educationCareer === 'object') {
       const value = body.educationCareer;
-      relatedWrites.push(insforgeAdmin.database.from('education_careers').upsert([{
+      relatedWrites.push(dbAdmin.database.from('education_careers').upsert([{
         profile_id: body.id,
         highest_degree: String(value.highestDegree || 'Not specified').slice(0, 120),
         institution: value.institution ? String(value.institution).slice(0, 160) : null,
@@ -296,7 +296,7 @@ export async function PATCH(request: NextRequest) {
     }
     if (body.lifestyle && typeof body.lifestyle === 'object') {
       const value = body.lifestyle;
-      relatedWrites.push(insforgeAdmin.database.from('lifestyles').upsert([{
+      relatedWrites.push(dbAdmin.database.from('lifestyles').upsert([{
         profile_id: body.id,
         height: String(value.height || 'Not specified').slice(0, 30),
         weight: value.weight ? String(value.weight).slice(0, 30) : null,
@@ -310,7 +310,7 @@ export async function PATCH(request: NextRequest) {
     }
     if (body.familyInfo && typeof body.familyInfo === 'object') {
       const value = body.familyInfo;
-      relatedWrites.push(insforgeAdmin.database.from('family_infos').upsert([{
+      relatedWrites.push(dbAdmin.database.from('family_infos').upsert([{
         profile_id: body.id,
         family_type: String(value.familyType || 'NUCLEAR').slice(0, 40),
         family_values: String(value.familyValues || 'MODERATE').slice(0, 40),
@@ -329,7 +329,7 @@ export async function PATCH(request: NextRequest) {
       if (!Number.isInteger(minAge) || !Number.isInteger(maxAge) || minAge < 18 || maxAge > 100 || minAge > maxAge) {
         return NextResponse.json({ success: false, error: 'Invalid preferred age range.' }, { status: 400 });
       }
-      relatedWrites.push(insforgeAdmin.database.from('partner_preferences').upsert([{
+      relatedWrites.push(dbAdmin.database.from('partner_preferences').upsert([{
         profile_id: body.id,
         min_age: minAge,
         max_age: maxAge,
@@ -348,7 +348,7 @@ export async function PATCH(request: NextRequest) {
       const value = privacyValue;
       const photoVisibility = ['ALL', 'REGISTERED_ONLY', 'ONLY_ACCEPTED_INTERESTS', 'NONE'].includes(value.photoVisibility)
         ? value.photoVisibility : 'ONLY_ACCEPTED_INTERESTS';
-      relatedWrites.push(insforgeAdmin.database.from('privacy_settings').upsert([{
+      relatedWrites.push(dbAdmin.database.from('privacy_settings').upsert([{
         profile_id: body.id,
         photo_visibility: photoVisibility,
         contact_visibility: value.contactVisibility === 'NONE' ? 'NONE' : 'ONLY_ACCEPTED_INTERESTS',
@@ -364,17 +364,17 @@ export async function PATCH(request: NextRequest) {
     if (relatedError) throw relatedError;
 
     if (Object.keys(profileData).length) {
-      const { error } = await insforgeAdmin.database.from('matrimonial_profiles').update(profileData).eq('id', body.id);
+      const { error } = await dbAdmin.database.from('matrimonial_profiles').update(profileData).eq('id', body.id);
       if (error) throw error;
     }
 
-    const { data: refreshed, error: refreshedError } = await insforgeAdmin.database
+    const { data: refreshed, error: refreshedError } = await dbAdmin.database
       .from('matrimonial_profiles').select(PROFILE_SELECT).eq('id', body.id).single();
     if (refreshedError) throw refreshedError;
 
     const newCompletion = computeCompletionPercentage(refreshed);
     if (newCompletion !== refreshed.completion_percentage) {
-      await insforgeAdmin.database
+      await dbAdmin.database
         .from('matrimonial_profiles')
         .update({ completion_percentage: newCompletion })
         .eq('id', body.id);
@@ -382,7 +382,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (body.submitForApproval === true && existing.user_id === auth.user.id) {
-      await insforgeAdmin.database.from('notifications').insert([{
+      await dbAdmin.database.from('notifications').insert([{
         user_id: existing.user_id,
         title: 'Profile approval request sent to Admin',
         description: 'Your complete matrimonial profile and Marriage Bureau details have been saved and submitted for Administrator approval.',
@@ -394,7 +394,7 @@ export async function PATCH(request: NextRequest) {
         ? ` Note: ${body.reviewerNotes.trim().slice(0, 300)}`
         : '';
       const isApproved = approvalChangedTo === 'APPROVED';
-      await insforgeAdmin.database.from('notifications').insert([{
+      await dbAdmin.database.from('notifications').insert([{
         user_id: existing.user_id,
         title: isApproved ? 'Profile approved' : 'Profile review update',
         description: isApproved

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import {
   AUTH_COOKIE_MAX_AGE,
   AUTH_COOKIE_NAME,
@@ -67,10 +67,10 @@ export async function GET(request: NextRequest) {
       getBureausRegistry(),
       getBureauPlans(),
       getUserBureauMap(),
-      insforgeAdmin.database
+      dbAdmin.database
         .from('users')
         .select('id,name,email,gender,role,assigned_consultant_id,created_at,account_status,profile_id_code'),
-      insforgeAdmin.database
+      dbAdmin.database
         .from('matrimonial_profiles')
         .select('id,user_id,full_name,gender,city,approval_status,completion_percentage,created_at,updated_at'),
     ]);
@@ -289,7 +289,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: 'Access denied to document.' }, { status: 403 });
       }
 
-      const { data, error } = await insforgeAdmin.storage.from(bucket).createSignedUrl(storageKey, 3600);
+      const { data, error } = await dbAdmin.storage.from(bucket).createSignedUrl(storageKey, 3600);
       if (error || !data?.signedUrl) {
         console.error('Failed to create signed document URL:', error);
         return NextResponse.json({ success: false, error: 'Document link could not be generated.' }, { status: 404 });
@@ -555,7 +555,7 @@ export async function POST(request: NextRequest) {
 
       let ownerUserId: string | undefined;
       if (password.length >= 8) {
-        const { data: existingUser } = await insforgeAdmin.database
+        const { data: existingUser } = await dbAdmin.database
           .from('users')
           .select('id')
           .eq('email', email)
@@ -563,7 +563,7 @@ export async function POST(request: NextRequest) {
         if (existingUser) {
           return NextResponse.json({ success: false, error: 'An account with this email already exists.' }, { status: 409 });
         }
-        const { data: newOwner, error: ownerErr } = await insforgeAdmin.database
+        const { data: newOwner, error: ownerErr } = await dbAdmin.database
           .from('users')
           .insert([{
             email,
@@ -689,7 +689,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: 'Provide a valid client email address.' }, { status: 400 });
       }
 
-      const { data: existingClient } = await insforgeAdmin.database
+      const { data: existingClient } = await dbAdmin.database
         .from('users')
         .select('id')
         .eq('email', email)
@@ -698,7 +698,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: 'An account with this client email already exists.' }, { status: 409 });
       }
 
-      const { data: newClientUser, error: clientUserErr } = await insforgeAdmin.database
+      const { data: newClientUser, error: clientUserErr } = await dbAdmin.database
         .from('users')
         .insert([{
           email,
@@ -727,7 +727,7 @@ export async function POST(request: NextRequest) {
       const nameParts = fullName.split(/\s+/);
       const defaultDisplay = text(body.displayName, 60) || `${nameParts[0]}${nameParts[1] ? ` ${nameParts[1][0]}.` : ''}`;
 
-      const { data: profile, error: profileErr } = await insforgeAdmin.database
+      const { data: profile, error: profileErr } = await dbAdmin.database
         .from('matrimonial_profiles')
         .insert([{
           user_id: newClientUser.id,
@@ -755,7 +755,7 @@ export async function POST(request: NextRequest) {
 
       const family = body.familyInfo && typeof body.familyInfo === 'object' ? body.familyInfo : {};
       const childResults = await Promise.all([
-        insforgeAdmin.database.from('education_careers').insert([{
+        dbAdmin.database.from('education_careers').insert([{
           profile_id: profile.id,
           highest_degree: text(body.highestDegree, 120) || "Bachelor's Degree",
           institution: text(body.institution, 160) || null,
@@ -765,7 +765,7 @@ export async function POST(request: NextRequest) {
           company_name: text(body.company, 160) || null,
           annual_income: text(body.annualIncome, 80) || null,
         }]),
-        insforgeAdmin.database.from('lifestyles').insert([{
+        dbAdmin.database.from('lifestyles').insert([{
           profile_id: profile.id,
           height: text(body.height, 30) || '5 ft 6 in (168 cm)',
           diet: 'HALAL_ONLY',
@@ -774,7 +774,7 @@ export async function POST(request: NextRequest) {
           mother_tongue: text(body.motherTongue, 50) || 'Urdu',
           languages_spoken: [text(body.motherTongue, 50) || 'Urdu'],
         }]),
-        insforgeAdmin.database.from('family_infos').insert([{
+        dbAdmin.database.from('family_infos').insert([{
           profile_id: profile.id,
           family_type: text(family.familyType ?? body.familyType, 40) || 'NUCLEAR',
           family_values: text(family.familyValues ?? body.familyValues, 40) || 'MODERATE',
@@ -785,7 +785,7 @@ export async function POST(request: NextRequest) {
           family_location: `${city}, ${country}`,
           about_family: text(family.aboutFamily ?? body.aboutFamily, 1000) || null,
         }]),
-        insforgeAdmin.database.from('partner_preferences').insert([{
+        dbAdmin.database.from('partner_preferences').insert([{
           profile_id: profile.id,
           min_age: 20,
           max_age: 38,
@@ -796,7 +796,7 @@ export async function POST(request: NextRequest) {
           countries: [country],
           expectations_notes: text(body.expectationsNotes, 1000) || null,
         }]),
-        insforgeAdmin.database.from('privacy_settings').insert([{
+        dbAdmin.database.from('privacy_settings').insert([{
           profile_id: profile.id,
           photo_visibility: 'ONLY_ACCEPTED_INTERESTS',
           contact_visibility: 'ONLY_ACCEPTED_INTERESTS',
@@ -829,7 +829,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      const { data: fullProfile, error: fetchErr } = await insforgeAdmin.database
+      const { data: fullProfile, error: fetchErr } = await dbAdmin.database
         .from('matrimonial_profiles')
         .select('*,photos:profile_photos(*),educationCareer:education_careers(*),lifestyle:lifestyles(*),familyInfo:family_infos(*),partnerPreferences:partner_preferences(*),privacySettings:privacy_settings(*),user:users(id,phone,whatsapp_number,profile_id_code,is_verified,is_whatsapp_verified,is_email_verified,account_status,assigned_consultant_id)')
         .eq('id', profile.id)
@@ -890,7 +890,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: existing, error: existingErr } = await insforgeAdmin.database
+    const { data: existing, error: existingErr } = await dbAdmin.database
       .from('users')
       .select('id')
       .eq('email', email)
@@ -905,7 +905,7 @@ export async function POST(request: NextRequest) {
     const cityTag = (city.replace(/[^a-zA-Z]/g, '').slice(0, 3) || 'PAK').toUpperCase();
     const bureauCode = `MB-${cityTag}-${randomUUID().replaceAll('-', '').slice(0, 4).toUpperCase()}`;
 
-    const { data: newUser, error: userErr } = await insforgeAdmin.database
+    const { data: newUser, error: userErr } = await dbAdmin.database
       .from('users')
       .insert([{
         email,
@@ -995,7 +995,7 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     if (createdUserId) {
-      await insforgeAdmin.database.from('users').delete().eq('id', createdUserId);
+      await dbAdmin.database.from('users').delete().eq('id', createdUserId);
     }
     console.error('Bureaus POST failed:', error);
     return NextResponse.json({ success: false, error: 'Marriage bureau request failed.' }, { status: 500 });
@@ -1060,7 +1060,7 @@ export async function PATCH(request: NextRequest) {
       await saveBureausRegistry(nextBureaus);
 
       if (existing.ownerUserId) {
-        await insforgeAdmin.database.from('notifications').insert([{
+        await dbAdmin.database.from('notifications').insert([{
           user_id: existing.ownerUserId,
           title: decision === 'VERIFIED' ? 'CNIC Identity Verified' : 'CNIC Verification Rejected',
           description: decision === 'VERIFIED'
@@ -1112,7 +1112,7 @@ export async function PATCH(request: NextRequest) {
       await saveBureausRegistry(nextBureaus);
 
       if (existing.ownerUserId) {
-        await insforgeAdmin.database.from('notifications').insert([{
+        await dbAdmin.database.from('notifications').insert([{
           user_id: existing.ownerUserId,
           title: decision === 'APPROVED' ? 'Marriage Bureau Profile Approved' : 'Profile Review Feedback',
           description: decision === 'APPROVED'
@@ -1201,7 +1201,7 @@ export async function PATCH(request: NextRequest) {
         );
 
         if (targetBureau.ownerUserId) {
-          await insforgeAdmin.database.from('notifications').insert([{
+          await dbAdmin.database.from('notifications').insert([{
             user_id: targetBureau.ownerUserId,
             title: `Package Recharge Approved (+${creditsToAdd} Credits)`,
             description: `Your recharge of ${currentRecharge.amountPKR} PKR for ${currentRecharge.planName} has been approved! Subscription active until ${new Date(nextExpiry).toLocaleDateString()}.`,
@@ -1238,7 +1238,7 @@ export async function PATCH(request: NextRequest) {
         await saveBureausRegistry(bureaus);
 
         if (targetBureau.ownerUserId) {
-          await insforgeAdmin.database.from('notifications').insert([{
+          await dbAdmin.database.from('notifications').insert([{
             user_id: targetBureau.ownerUserId,
             title: 'Package Recharge Rejected',
             description: `Your recharge request was rejected: ${rejectionReason || 'Payment receipt invalid.'}`,
@@ -1386,7 +1386,7 @@ export async function PATCH(request: NextRequest) {
       );
 
       if (existing.ownerUserId) {
-        await insforgeAdmin.database.from('notifications').insert([{
+        await dbAdmin.database.from('notifications').insert([{
           user_id: existing.ownerUserId,
           title: `${plan.name} Activated!`,
           description: `Your Marriage Bureau (${existing.name}) recharge is active until ${new Date(nextExpiry).toLocaleDateString()}.`,
@@ -1418,7 +1418,7 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ success: false, error: 'Only approved bureaus can manage client profiles.' }, { status: 403 });
       }
 
-      const { data: targetProfile, error: profErr } = await insforgeAdmin.database
+      const { data: targetProfile, error: profErr } = await dbAdmin.database
         .from('matrimonial_profiles')
         .select('id,user_id')
         .eq('id', profileId)
@@ -1427,7 +1427,7 @@ export async function PATCH(request: NextRequest) {
       if (!targetProfile) return NextResponse.json({ success: false, error: 'Client profile not found.' }, { status: 404 });
 
       if (!isAdmin && ownBureau) {
-        const { data: targetUser } = await insforgeAdmin.database
+        const { data: targetUser } = await dbAdmin.database
           .from('users')
           .select('id,assigned_consultant_id')
           .eq('id', targetProfile.user_id)
@@ -1438,13 +1438,13 @@ export async function PATCH(request: NextRequest) {
         }
       }
 
-      const { error: updateErr } = await insforgeAdmin.database
+      const { error: updateErr } = await dbAdmin.database
         .from('matrimonial_profiles')
         .update({ approval_status: nextStatus })
         .eq('id', profileId);
       if (updateErr) throw updateErr;
 
-      await insforgeAdmin.database.from('notifications').insert([{
+      await dbAdmin.database.from('notifications').insert([{
         user_id: targetProfile.user_id,
         title: nextStatus === 'APPROVED' ? 'Profile approved by your Marriage Bureau' : 'Profile changes requested',
         description: nextStatus === 'APPROVED'
@@ -1518,7 +1518,7 @@ export async function PATCH(request: NextRequest) {
 
     if (isAdmin && body.approvalStatus !== undefined && existing.ownerUserId && nextApprovalStatus !== existing.approvalStatus) {
       const notesSuffix = updated.reviewerNotes ? ` Note: ${updated.reviewerNotes}` : '';
-      await insforgeAdmin.database.from('notifications').insert([{
+      await dbAdmin.database.from('notifications').insert([{
         user_id: existing.ownerUserId,
         title: nextApprovalStatus === 'APPROVED'
           ? 'Marriage Bureau Approved!'

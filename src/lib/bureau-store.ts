@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { PUBLIC_BUREAU_PLANS, PUBLIC_BUREAUS } from '@/lib/public-config';
 import {
   BureauCreditTransaction,
@@ -84,12 +84,12 @@ function mergeBureaus(saved: MarriageBureau[]): MarriageBureau[] {
 export async function getBureausRegistry(): Promise<MarriageBureau[]> {
   try {
     const [cmsRes, tableRes] = await Promise.allSettled([
-      insforgeAdmin.database
+      dbAdmin.database
         .from('cms_contents')
         .select('data')
         .eq('key', BUREAUS_CMS_KEY)
         .maybeSingle(),
-      insforgeAdmin.database
+      dbAdmin.database
         .from('marriage_bureaus')
         .select('*')
         .order('created_at', { ascending: false }),
@@ -160,7 +160,7 @@ export async function getBureausRegistry(): Promise<MarriageBureau[]> {
 }
 
 export async function saveBureausRegistry(bureaus: MarriageBureau[]): Promise<void> {
-  const { error: cmsError } = await insforgeAdmin.database
+  const { error: cmsError } = await dbAdmin.database
     .from('cms_contents')
     .upsert([{ key: BUREAUS_CMS_KEY, data: { items: bureaus }, updated_at: new Date().toISOString() }], { onConflict: 'key' });
   if (cmsError) throw cmsError;
@@ -203,7 +203,7 @@ export async function saveBureausRegistry(bureaus: MarriageBureau[]): Promise<vo
       created_at: b.createdAt || new Date().toISOString(),
       updated_at: b.updatedAt || new Date().toISOString(),
     }));
-    await insforgeAdmin.database.from('marriage_bureaus').upsert(rows, { onConflict: 'id' });
+    await dbAdmin.database.from('marriage_bureaus').upsert(rows, { onConflict: 'id' });
   } catch {
     // Graceful fallback when columns or table are being provisioned
   }
@@ -211,7 +211,7 @@ export async function saveBureausRegistry(bureaus: MarriageBureau[]): Promise<vo
 
 export async function getUserBureauMap(): Promise<Record<string, UserBureauLink>> {
   try {
-    const { data } = await insforgeAdmin.database
+    const { data } = await dbAdmin.database
       .from('cms_contents')
       .select('data')
       .eq('key', USER_BUREAU_MAP_KEY)
@@ -248,13 +248,13 @@ export async function linkUserToBureau(
         : {}),
     },
   };
-  const { error: cmsError } = await insforgeAdmin.database
+  const { error: cmsError } = await dbAdmin.database
     .from('cms_contents')
     .upsert([{ key: USER_BUREAU_MAP_KEY, data: nextMap, updated_at: new Date().toISOString() }], { onConflict: 'key' });
   if (cmsError) throw cmsError;
 
   if (bureauId) {
-    const { error: userUpdateError } = await insforgeAdmin.database
+    const { error: userUpdateError } = await dbAdmin.database
       .from('users')
       .update({ assigned_consultant_id: bureauId })
       .eq('id', userId);
@@ -263,8 +263,8 @@ export async function linkUserToBureau(
 
   try {
     await Promise.allSettled([
-      insforgeAdmin.database.from('users').update({ bureau_id: bureauId || null, created_by_bureau: createdByBureau }).eq('id', userId),
-      insforgeAdmin.database.from('matrimonial_profiles').update({ bureau_id: bureauId || null, created_by_bureau: createdByBureau }).eq('user_id', userId),
+      dbAdmin.database.from('users').update({ bureau_id: bureauId || null, created_by_bureau: createdByBureau }).eq('id', userId),
+      dbAdmin.database.from('matrimonial_profiles').update({ bureau_id: bureauId || null, created_by_bureau: createdByBureau }).eq('user_id', userId),
     ]);
   } catch {
     // Ignore when columns are not yet migrated
@@ -273,7 +273,7 @@ export async function linkUserToBureau(
 
 export async function getBureauPlans(): Promise<BureauSubscriptionPlan[]> {
   try {
-    const { data } = await insforgeAdmin.database
+    const { data } = await dbAdmin.database
       .from('cms_contents')
       .select('data')
       .eq('key', BUREAU_PLANS_CMS_KEY)
@@ -301,7 +301,7 @@ export async function getBureauPlans(): Promise<BureauSubscriptionPlan[]> {
 }
 
 export async function saveBureauPlans(plans: BureauSubscriptionPlan[]): Promise<void> {
-  const { error } = await insforgeAdmin.database
+  const { error } = await dbAdmin.database
     .from('cms_contents')
     .upsert([{ key: BUREAU_PLANS_CMS_KEY, data: { items: plans }, updated_at: new Date().toISOString() }], { onConflict: 'key' });
   if (error) throw error;
@@ -313,12 +313,12 @@ export async function saveBureauPlans(plans: BureauSubscriptionPlan[]): Promise<
 export async function getBureauRecharges(bureauId?: string): Promise<BureauRechargeRequest[]> {
   try {
     const [cmsRes, tableRes] = await Promise.allSettled([
-      insforgeAdmin.database
+      dbAdmin.database
         .from('cms_contents')
         .select('data')
         .eq('key', BUREAU_RECHARGES_CMS_KEY)
         .maybeSingle(),
-      insforgeAdmin.database
+      dbAdmin.database
         .from('bureau_recharges')
         .select('*')
         .order('created_at', { ascending: false }),
@@ -372,7 +372,7 @@ export async function getBureauRecharges(bureauId?: string): Promise<BureauRecha
 }
 
 export async function saveBureauRecharges(recharges: BureauRechargeRequest[]): Promise<void> {
-  await insforgeAdmin.database
+  await dbAdmin.database
     .from('cms_contents')
     .upsert([{ key: BUREAU_RECHARGES_CMS_KEY, data: { items: recharges }, updated_at: new Date().toISOString() }], { onConflict: 'key' });
 }
@@ -383,7 +383,7 @@ export async function recordBureauRecharge(recharge: BureauRechargeRequest): Pro
   await saveBureauRecharges(next);
 
   try {
-    await insforgeAdmin.database.from('bureau_recharges').upsert([{
+    await dbAdmin.database.from('bureau_recharges').upsert([{
       id: recharge.id,
       bureau_id: recharge.bureauId,
       plan_slug: recharge.planSlug,
@@ -413,7 +413,7 @@ export async function recordBureauRecharge(recharge: BureauRechargeRequest): Pro
 // -----------------------------------------------------------------------------
 export async function getBureauCreditTransactions(bureauId?: string): Promise<BureauCreditTransaction[]> {
   try {
-    const { data } = await insforgeAdmin.database
+    const { data } = await dbAdmin.database
       .from('cms_contents')
       .select('data')
       .eq('key', BUREAU_CREDITS_CMS_KEY)
@@ -449,12 +449,12 @@ export async function addBureauCreditTransaction(
   const current = await getBureauCreditTransactions();
   const next = [record, ...current].slice(0, 500);
 
-  await insforgeAdmin.database
+  await dbAdmin.database
     .from('cms_contents')
     .upsert([{ key: BUREAU_CREDITS_CMS_KEY, data: { items: next }, updated_at: new Date().toISOString() }], { onConflict: 'key' });
 
   try {
-    await insforgeAdmin.database.from('bureau_credit_transactions').insert([{
+    await dbAdmin.database.from('bureau_credit_transactions').insert([{
       id: record.id,
       bureau_id: record.bureauId,
       amount: record.amount,

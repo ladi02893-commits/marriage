@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 const PURPOSES = {
   avatars: { bucket: 'profile-photos', maxBytes: 5 * 1024 * 1024, types: ['image/jpeg', 'image/png', 'image/webp'] },
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     }
     const key = `${auth.user.id}/${purpose}/${randomUUID()}.${extensionFor(file.type)}`;
     const uploadFile = new File([bytes], `${randomUUID()}.${extensionFor(file.type)}`, { type: file.type });
-    const { data, error } = await insforgeAdmin.storage.from(policy.bucket).upload(key, uploadFile);
+    const { data, error } = await dbAdmin.storage.from(policy.bucket).upload(key, uploadFile);
     if (error) throw error;
     return NextResponse.json({ success: true, url: data?.url, key: data?.key ?? key, path: data?.key ?? key });
   } catch (error) {

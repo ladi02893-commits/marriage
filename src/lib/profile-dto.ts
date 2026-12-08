@@ -1,4 +1,4 @@
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 type Row = Record<string, any>;
 
@@ -43,7 +43,7 @@ export async function toProfileDto(profile: Row, canSeePrivate: boolean, isOwner
     .map(async (photo: Row) => {
       let url = photo.url;
       if (photo.storage_key) {
-        const { data, error } = await insforgeAdmin.storage.from('profile-photos')
+        const { data, error } = await dbAdmin.storage.from('profile-photos')
           .createSignedUrl(photo.storage_key, 60 * 60);
         if (error) throw error;
         url = data?.signedUrl ?? url;

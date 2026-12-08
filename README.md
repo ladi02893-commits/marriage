@@ -1,13 +1,14 @@
 # TRUEPAIR Matrimonial Platform
 
-Private matrimonial and matchmaking platform built with Next.js and InsForge.
+Private matrimonial and matchmaking platform built with Next.js and Neon (Lakebase Postgres, Object Storage, Functions, AI Gateway, Auth, and Realtime).
 
 ## Local setup
 
 1. Install dependencies with `npm install`.
-2. Copy `.env.example` to `.env.local` and supply project-specific secrets.
-3. Link the InsForge project, then apply pending migrations.
-4. Run `npm run dev` and open `http://localhost:3000`.
+2. Provision and pull Neon environment variables into `.env.local` with `neon deploy` (or `neon env pull`).
+3. Ensure `JWT_SECRET` (32+ random characters) and `NEXT_PUBLIC_APP_URL` are set in `.env.local`.
+4. Apply migrations (and optionally restore a backup) via direct unpooled connection: `node scripts/setup-neon-db.mjs`.
+5. Run `npm run dev` and open `http://localhost:3000`.
 
 ## Required checks
 
@@ -16,14 +17,11 @@ Private matrimonial and matchmaking platform built with Next.js and InsForge.
 - `npm test` runs the automated security checks.
 - `npm run build` creates the production build.
 
-## Security model
+## Architecture & Security
 
-- The browser never receives the InsForge admin key.
-- Database tables are not directly accessible to anonymous/authenticated InsForge roles.
-- Sensitive routes require a signed HTTP-only session and enforce ownership or administrator access.
-- Profile photos, payment evidence, and identity documents use private storage; permitted photo viewers receive expiring links.
-- Passwords are bcrypt hashes; the application has no shared or fallback passwords.
-- Signed-in members can change their password; this invalidates other sessions.
-- Membership changes and invoices are created only after server-side payment verification.
-
-Do not place account credentials, live keys, or customer data in this repository. Email and WhatsApp delivery require separate provider configuration and intentionally remain disabled until those integrations are added. Card payments, coupons, top-up packs, family delegation, consultant management, and CMS publishing are shown as unavailable until their complete server-side workflows exist.
+- **Lakebase Postgres (`DATABASE_URL` / `DATABASE_URL_UNPOOLED`)**: Server-only parameterized queries via `pg` Pool + `@vercel/functions` `attachDatabasePool`. Migrations use `DATABASE_URL_UNPOOLED`.
+- **Neon Object Storage (`AWS_*`)**: Branch-scoped private S3 buckets (`profile-photos`, `payment-evidence`, `verification-documents`, `uploads`) via `@aws-sdk/client-s3` (`forcePathStyle: true`), served through short-lived HMAC-signed links (`/api/storage/file`).
+- **Neon Functions (`hello.ts`)**: Branch-scoped serverless function invoked via `NEON_BRANCH_ID` + `NEON_FUNCTION_HOST_SUFFIX`.
+- **Neon AI Gateway (`NEON_AI_GATEWAY_*`)**: OpenAI-compatible `/v1` client helper for branch-scoped LLM calls and model catalog discovery.
+- **Neon Auth (`NEON_AUTH_*`)**: JWKS verification helpers wired alongside the app's existing bcrypt + signed HTTP-only JWT authentication.
+- **Neon Realtime (`NEON_REALTIME_*`)**: Server-sealed live SQL notifications endpoint (`/api/realtime/notifications`) using `@neon/realtime`.

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 function mapNotification(row: Record<string, any>) {
   return {
@@ -12,7 +12,7 @@ function mapNotification(row: Record<string, any>) {
 export async function GET() {
   const auth = await requireUser();
   if (auth.response) return auth.response;
-  const { data, error } = await insforgeAdmin.database.from('notifications').select('*')
+  const { data, error } = await dbAdmin.database.from('notifications').select('*')
     .eq('user_id', auth.user.id).order('created_at', { ascending: false }).limit(200);
   if (error) return NextResponse.json({ success: false, error: 'Notifications could not be loaded.' }, { status: 503 });
   return NextResponse.json({ success: true, data: (data ?? []).map(mapNotification) });
@@ -25,7 +25,7 @@ export async function PATCH(request: NextRequest) {
   if (auth.response) return auth.response;
   try {
     const body = await request.json();
-    let query = insforgeAdmin.database.from('notifications').update({ is_read: true }).eq('user_id', auth.user.id);
+    let query = dbAdmin.database.from('notifications').update({ is_read: true }).eq('user_id', auth.user.id);
     if (body.all !== true) {
       if (typeof body.id !== 'string') return NextResponse.json({ success: false, error: 'Notification ID is required.' }, { status: 400 });
       query = query.eq('id', body.id);

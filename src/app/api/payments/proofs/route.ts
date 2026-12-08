@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_ROLES, rejectCrossSiteMutation, requireAdmin, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
+import { isValidSignedStorageUrl } from '@/lib/storage/signed-url';
 import { PUBLIC_PLANS } from '@/lib/public-config';
 
 const ALLOWED_METHODS = ['BANK_TRANSFER', 'JAZZCASH', 'EASYPAISA', 'RAAST', 'SADAPAY', 'NAYAPAY', 'OTHER'];
@@ -29,7 +30,7 @@ function mapProof(proof: Record<string, any>) {
 
 async function withSignedScreenshot(proof: Record<string, any>) {
   if (!proof.screenshot_key) return mapProof(proof);
-  const { data, error } = await insforgeAdmin.storage
+  const { data, error } = await dbAdmin.storage
     .from('payment-evidence')
     .createSignedUrl(proof.screenshot_key, 15 * 60);
   if (error) throw error;
@@ -40,7 +41,7 @@ export async function GET() {
   const auth = await requireUser();
   if (auth.response) return auth.response;
   try {
-    let query = insforgeAdmin.database.from('payment_proofs').select('*');
+    let query = dbAdmin.database.from('payment_proofs').select('*');
     if (!ADMIN_ROLES.has(auth.user.role)) query = query.eq('user_id', auth.user.id);
     const { data, error } = await query.order('submitted_at', { ascending: false });
     if (error) throw error;
@@ -68,15 +69,12 @@ export async function POST(request: NextRequest) {
     if (!transactionId || !screenshotUrl || !screenshotKey || !ALLOWED_METHODS.includes(paymentMethod)) {
       return NextResponse.json({ success: false, error: 'Complete payment evidence is required.' }, { status: 400 });
     }
-    const storageOrigin = new URL(process.env.INSFORGE_URL!).origin;
-    let screenshotOrigin: string;
-    try { screenshotOrigin = new URL(screenshotUrl).origin; } catch { screenshotOrigin = ''; }
-    if (screenshotOrigin !== storageOrigin || !screenshotKey.startsWith(`${auth.user.id}/payment-proofs/`)) {
+    if (!isValidSignedStorageUrl(screenshotUrl, 'payment-evidence', screenshotKey) || !screenshotKey.startsWith(`${auth.user.id}/payment-proofs/`)) {
       return NextResponse.json({ success: false, error: 'Payment screenshot must be uploaded through this application.' }, { status: 400 });
     }
 
     const candidateSlugs = requestedSlug === 'VIP' || requestedSlug === 'PREMIUM_PLUS' ? ['VIP', 'PREMIUM_PLUS'] : [planSlug];
-    const planQuery = await insforgeAdmin.database.from('subscription_plans')
+    const planQuery = await dbAdmin.database.from('subscription_plans')
       .select('slug,name,monthly_price,yearly_price')
       .in('slug', candidateSlugs)
       .maybeSingle();
@@ -86,7 +84,7 @@ export async function POST(request: NextRequest) {
       const fallbackPlan = PUBLIC_PLANS.find((p) => candidateSlugs.includes(p.slug.toUpperCase()));
       if (fallbackPlan && fallbackPlan.monthlyPrice > 0) {
         const dbSlug = fallbackPlan.slug === 'VIP' ? 'PREMIUM_PLUS' : fallbackPlan.slug;
-        const { data: seeded } = await insforgeAdmin.database.from('subscription_plans').upsert([{
+        const { data: seeded } = await dbAdmin.database.from('subscription_plans').upsert([{
           id: fallbackPlan.id,
           slug: dbSlug,
           name: fallbackPlan.name,
@@ -106,12 +104,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Selected plan is not available.' }, { status: 400 });
     }
 
-    const { data: duplicate, error: duplicateError } = await insforgeAdmin.database.from('payment_proofs')
+    const { data: duplicate, error: duplicateError } = await dbAdmin.database.from('payment_proofs')
       .select('id').ilike('transaction_id', transactionId).maybeSingle();
     if (duplicateError) throw duplicateError;
     if (duplicate) return NextResponse.json({ success: false, error: 'This transaction ID has already been submitted.' }, { status: 409 });
 
-    const { data: proof, error } = await insforgeAdmin.database.from('payment_proofs').insert([{
+    const { data: proof, error } = await dbAdmin.database.from('payment_proofs').insert([{
       user_id: auth.user.id,
       user_name: auth.user.name,
       user_email: auth.user.email,
@@ -148,7 +146,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Valid payment ID and review status are required.' }, { status: 400 });
     }
     if (status === 'VERIFIED') {
-      const { data, error } = await insforgeAdmin.database.rpc('approve_payment_proof', {
+      const { data, error } = await dbAdmin.database.rpc('approve_payment_proof', {
         proof_id: id,
         admin_user_id: auth.user.id,
       });
@@ -158,13 +156,13 @@ export async function PATCH(request: NextRequest) {
 
     const rejectionReason = typeof body.rejectionReason === 'string' ? body.rejectionReason.trim().slice(0, 500) : '';
     if (!rejectionReason) return NextResponse.json({ success: false, error: 'A rejection reason is required.' }, { status: 400 });
-    const { data: rejected, error } = await insforgeAdmin.database.from('payment_proofs').update({
+    const { data: rejected, error } = await dbAdmin.database.from('payment_proofs').update({
       status: 'REJECTED', rejection_reason: rejectionReason,
       reviewed_by: auth.user.id, reviewed_at: new Date().toISOString(),
     }).eq('id', id).eq('status', 'PENDING').select().maybeSingle();
     if (error) throw error;
     if (!rejected) return NextResponse.json({ success: false, error: 'Pending payment proof not found.' }, { status: 409 });
-    const { error: notifError } = await insforgeAdmin.database.from('notifications').insert([{
+    const { error: notifError } = await dbAdmin.database.from('notifications').insert([{
       user_id: rejected.user_id,
       title: 'Payment proof rejected',
       description: `Your payment proof (${rejected.transaction_id}) was rejected: ${rejectionReason}`,

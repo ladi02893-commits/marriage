@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin, rejectCrossSiteMutation } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { PUBLIC_PLANS } from '@/lib/public-config';
 import { SubscriptionPlan } from '@/lib/types';
 
@@ -51,7 +51,7 @@ function mapDbPlanToSubscriptionPlan(row: DbPlan): SubscriptionPlan {
 
 export async function GET() {
   try {
-    const { data, error } = await insforgeAdmin.database
+    const { data, error } = await dbAdmin.database
       .from('subscription_plans')
       .select('*')
       .order('monthly_price', { ascending: true });
@@ -109,7 +109,7 @@ export async function PATCH(request: NextRequest) {
 
     let updatedPlan: DbPlan | null = null;
     if (id) {
-      const { data, error } = await insforgeAdmin.database
+      const { data, error } = await dbAdmin.database
         .from('subscription_plans')
         .update(dbPayload)
         .eq('id', id)
@@ -124,7 +124,7 @@ export async function PATCH(request: NextRequest) {
       const candidateSlugs = normalized === 'VIP' || normalized === 'PREMIUM_PLUS'
         ? ['VIP', 'PREMIUM_PLUS']
         : [normalized];
-      const { data, error } = await insforgeAdmin.database
+      const { data, error } = await dbAdmin.database
         .from('subscription_plans')
         .update(dbPayload)
         .in('slug', candidateSlugs)
@@ -177,7 +177,7 @@ export async function POST(request: NextRequest) {
       is_featured: Boolean(body.isFeatured ?? body.popular ?? false),
     };
 
-    const { data, error } = await insforgeAdmin.database
+    const { data, error } = await dbAdmin.database
       .from('subscription_plans')
       .insert([dbPayload])
       .select()

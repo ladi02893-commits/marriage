@@ -5,11 +5,11 @@ import test from 'node:test';
 const source = async (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('server credentials have no committed fallback values', async () => {
-  const server = await source('src/lib/insforge/server.ts');
+  const server = await source('src/lib/db/server.ts');
   assert.match(server, /process\.env\[name\]/);
-  assert.match(server, /requiredServerEnv\('INSFORGE_URL'\)/);
-  assert.match(server, /requiredServerEnv\('INSFORGE_API_KEY'\)/);
+  assert.match(server, /requiredServerEnv\('DATABASE_URL'\)/);
   assert.doesNotMatch(server, /https:\/\/[a-z0-9-]+\.insforge\.app/);
+  assert.doesNotMatch(server, /postgres(?:ql)?:\/\/[^'"\s]+/);
 });
 
 test('authentication requires strong configuration and bcrypt passwords', async () => {

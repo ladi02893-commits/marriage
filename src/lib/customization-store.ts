@@ -1,5 +1,5 @@
 import { DEFAULT_WEBSITE_CUSTOMIZATION } from './default-customization';
-import { insforgeAdmin } from './insforge/server';
+import { dbAdmin } from './db/server';
 import { SessionUser } from './api-auth';
 import { WebsiteCustomizationConfig, WebsiteCustomizationState } from './types';
 
@@ -73,7 +73,7 @@ async function recordAuditLog(
   ipAddress = '127.0.0.1'
 ) {
   try {
-    await insforgeAdmin.database.from('admin_audit_logs').insert([
+    await dbAdmin.database.from('admin_audit_logs').insert([
       {
         admin_id: adminUser.id,
         admin_name: adminUser.name || adminUser.email || 'Admin',
@@ -96,7 +96,7 @@ async function recordAuditLog(
 export async function getPublishedWebsiteCustomization(): Promise<WebsiteCustomizationConfig> {
   try {
     // 1. Try public table
-    const { data: tableRow } = await insforgeAdmin.database
+    const { data: tableRow } = await dbAdmin.database
       .from('website_customizations')
       .select('data')
       .eq('id', 'published')
@@ -107,7 +107,7 @@ export async function getPublishedWebsiteCustomization(): Promise<WebsiteCustomi
     }
 
     // 2. Fallback to cms_contents
-    const { data: cmsRow } = await insforgeAdmin.database
+    const { data: cmsRow } = await dbAdmin.database
       .from('cms_contents')
       .select('data')
       .eq('key', CMS_PUBLISHED_KEY)
@@ -133,12 +133,12 @@ export async function getWebsiteCustomizationState(): Promise<WebsiteCustomizati
   try {
     // 1. Check website_customizations table
     const [draftTable, publishedTable] = await Promise.all([
-      insforgeAdmin.database
+      dbAdmin.database
         .from('website_customizations')
         .select('data')
         .eq('id', 'draft')
         .maybeSingle(),
-      insforgeAdmin.database
+      dbAdmin.database
         .from('website_customizations')
         .select('data')
         .eq('id', 'published')
@@ -157,8 +157,8 @@ export async function getWebsiteCustomizationState(): Promise<WebsiteCustomizati
     // If both table queries missed, check cms_contents fallback
     if (!publishedTable?.data && !draftTable?.data) {
       const [cmsDraft, cmsPublished] = await Promise.all([
-        insforgeAdmin.database.from('cms_contents').select('data').eq('key', CMS_DRAFT_KEY).maybeSingle(),
-        insforgeAdmin.database.from('cms_contents').select('data').eq('key', CMS_PUBLISHED_KEY).maybeSingle(),
+        dbAdmin.database.from('cms_contents').select('data').eq('key', CMS_DRAFT_KEY).maybeSingle(),
+        dbAdmin.database.from('cms_contents').select('data').eq('key', CMS_PUBLISHED_KEY).maybeSingle(),
       ]);
 
       if (cmsPublished?.data) {
@@ -226,7 +226,7 @@ export async function saveDraftWebsiteCustomization(
 
   // 1. Try saving to website_customizations table
   try {
-    await insforgeAdmin.database.from('website_customizations').upsert(
+    await dbAdmin.database.from('website_customizations').upsert(
       [
         {
           id: 'draft',
@@ -243,7 +243,7 @@ export async function saveDraftWebsiteCustomization(
 
   // 2. Also persist to cms_contents for dual-persistence redundancy
   try {
-    await insforgeAdmin.database.from('cms_contents').upsert(
+    await dbAdmin.database.from('cms_contents').upsert(
       [
         {
           key: CMS_DRAFT_KEY,
@@ -281,7 +281,7 @@ export async function publishWebsiteCustomization(
 
   // 1. Save published to website_customizations table
   try {
-    await insforgeAdmin.database.from('website_customizations').upsert(
+    await dbAdmin.database.from('website_customizations').upsert(
       [
         {
           id: 'published',
@@ -299,7 +299,7 @@ export async function publishWebsiteCustomization(
 
   // 2. Persist published to cms_contents
   try {
-    await insforgeAdmin.database.from('cms_contents').upsert(
+    await dbAdmin.database.from('cms_contents').upsert(
       [
         {
           key: CMS_PUBLISHED_KEY,
@@ -339,7 +339,7 @@ export async function resetWebsiteCustomizationToDefault(
   };
 
   try {
-    await insforgeAdmin.database.from('website_customizations').upsert(
+    await dbAdmin.database.from('website_customizations').upsert(
       [
         { id: 'draft', data: defaultConfig, updated_by: adminUser.id, updated_at: now },
         { id: 'published', data: defaultConfig, updated_by: adminUser.id, updated_at: now, published_at: now },
@@ -351,7 +351,7 @@ export async function resetWebsiteCustomizationToDefault(
   }
 
   try {
-    await insforgeAdmin.database.from('cms_contents').upsert(
+    await dbAdmin.database.from('cms_contents').upsert(
       [
         { key: CMS_DRAFT_KEY, data: defaultConfig, updated_at: now },
         { key: CMS_PUBLISHED_KEY, data: defaultConfig, updated_at: now },

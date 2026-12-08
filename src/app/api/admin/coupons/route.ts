@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin, rejectCrossSiteMutation } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { Coupon } from '@/lib/types';
 
 interface DbCoupon {
@@ -33,7 +33,7 @@ export async function GET() {
   if (auth.response) return auth.response;
 
   try {
-    const { data, error } = await insforgeAdmin.database
+    const { data, error } = await dbAdmin.database
       .from('coupons')
       .select('*')
       .order('created_at', { ascending: false });
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
       expiresAt = parsedDate.toISOString();
     }
 
-    const { data, error } = await insforgeAdmin.database
+    const { data, error } = await dbAdmin.database
       .from('coupons')
       .insert([{
         code,
@@ -169,7 +169,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'No valid changes provided.' }, { status: 400 });
     }
 
-    const { data, error } = await insforgeAdmin.database
+    const { data, error } = await dbAdmin.database
       .from('coupons')
       .update(dbPayload)
       .eq('id', id)
@@ -210,7 +210,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Coupon ID is required.' }, { status: 400 });
     }
 
-    const { error } = await insforgeAdmin.database
+    const { error } = await dbAdmin.database
       .from('coupons')
       .delete()
       .eq('id', id);

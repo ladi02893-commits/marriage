@@ -12,12 +12,19 @@
     "check": "npm run typecheck && npm run lint -- --quiet && npm test"
   },
   "dependencies": {
-    "@insforge/sdk": "^1.5.2",
+    "@aws-sdk/client-s3": "^3.1186.0",
+    "@aws-sdk/s3-request-presigner": "^3.1186.0",
+    "@neon/config": "^1.14.18",
+    "@neon/env": "^2.1.21",
+    "@neon/realtime": "^0.2.3",
+    "@neondatabase/serverless": "^1.2.2",
+    "@vercel/functions": "^3.12.2",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "jose": "^6.2.8",
     "lucide-react": "^0.460.0",
     "next": "^15.5.26",
+    "pg": "^8.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.13.3",
@@ -27,6 +34,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
     "@types/node": "^20.17.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "eslint": "^9.39.5",

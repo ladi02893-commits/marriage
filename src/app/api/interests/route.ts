@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_ROLES, rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 const INTEREST_SELECT =
   '*,sender:users!sender_id(name,avatar_url,profile_id_code,profile:matrimonial_profiles(display_name,photos:profile_photos(url,is_primary,is_approved))),receiver:users!receiver_id(name,avatar_url,profile_id_code,profile:matrimonial_profiles(display_name,photos:profile_photos(url,is_primary,is_approved)))';
@@ -42,7 +42,7 @@ export async function GET() {
   const auth = await requireUser();
   if (auth.response) return auth.response;
   try {
-    let query = insforgeAdmin.database
+    let query = dbAdmin.database
       .from('interest_requests')
       .select(INTEREST_SELECT);
     if (!ADMIN_ROLES.has(auth.user.role)) {
@@ -74,8 +74,8 @@ export async function POST(request: NextRequest) {
     }
 
     const [{ data: senderProfile, error: senderError }, { data: receiverProfile, error: receiverError }] = await Promise.all([
-      insforgeAdmin.database.from('matrimonial_profiles').select('id,gender').eq('user_id', auth.user.id).maybeSingle(),
-      insforgeAdmin.database.from('matrimonial_profiles').select('id,gender,approval_status,user:users(account_status)').eq('user_id', receiverId).maybeSingle(),
+      dbAdmin.database.from('matrimonial_profiles').select('id,gender').eq('user_id', auth.user.id).maybeSingle(),
+      dbAdmin.database.from('matrimonial_profiles').select('id,gender,approval_status,user:users(account_status)').eq('user_id', receiverId).maybeSingle(),
     ]);
     if (senderError || receiverError) throw senderError ?? receiverError;
     const receiverUser = Array.isArray(receiverProfile?.user) ? receiverProfile.user[0] : receiverProfile?.user;
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Connections are strictly permitted between opposite genders only.' }, { status: 400 });
     }
 
-    const { data: existing, error: existingError } = await insforgeAdmin.database
+    const { data: existing, error: existingError } = await dbAdmin.database
       .from('interest_requests')
       .select('id,status')
       .or(`and(sender_id.eq.${auth.user.id},receiver_id.eq.${receiverId}),and(sender_id.eq.${receiverId},receiver_id.eq.${auth.user.id})`)
@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'An active interest request already exists.' }, { status: 409 });
     }
 
-    const { data: interest, error } = await insforgeAdmin.database.from('interest_requests').insert([{
+    const { data: interest, error } = await dbAdmin.database.from('interest_requests').insert([{
       sender_id: auth.user.id,
       sender_profile_id: senderProfile.id,
       receiver_id: receiverId,
@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
 
     const used = Number(auth.user.used_connections ?? 0) + 1;
     const total = Number(auth.user.total_connections ?? 3);
-    const { data: charged, error: creditError } = await insforgeAdmin.database.from('users').update({
+    const { data: charged, error: creditError } = await dbAdmin.database.from('users').update({
       used_connections: used,
       remaining_connections: Math.max(0, total - used),
     }).eq('id', auth.user.id)
@@ -117,12 +117,12 @@ export async function POST(request: NextRequest) {
       .eq('remaining_connections', auth.user.remaining_connections ?? 0)
       .select('id').maybeSingle();
     if (creditError || !charged) {
-      const { error: rollbackError } = await insforgeAdmin.database.from('interest_requests').delete().eq('id', interest.id);
+      const { error: rollbackError } = await dbAdmin.database.from('interest_requests').delete().eq('id', interest.id);
       if (rollbackError) console.error('Interest rollback failed:', rollbackError);
       if (creditError) throw creditError;
       return NextResponse.json({ success: false, error: 'Connection balance changed. Please try again.' }, { status: 409 });
     }
-    const { error: notificationError } = await insforgeAdmin.database.from('notifications').insert([{
+    const { error: notificationError } = await dbAdmin.database.from('notifications').insert([{
       user_id: receiverId,
       title: 'New interest request',
       description: `${auth.user.name} sent you an interest request.`,
@@ -150,7 +150,7 @@ export async function PATCH(request: NextRequest) {
     if (!id || !['ACCEPTED', 'DECLINED', 'CANCELLED'].includes(status)) {
       return NextResponse.json({ success: false, error: 'Valid ID and status are required.' }, { status: 400 });
     }
-    const { data: interest, error } = await insforgeAdmin.database.from('interest_requests').select('*').eq('id', id).maybeSingle();
+    const { data: interest, error } = await dbAdmin.database.from('interest_requests').select('*').eq('id', id).maybeSingle();
     if (error) throw error;
     if (!interest) return NextResponse.json({ success: false, error: 'Interest request not found.' }, { status: 404 });
     if (interest.status !== 'PENDING') return NextResponse.json({ success: false, error: 'This request has already been resolved.' }, { status: 409 });
@@ -158,12 +158,12 @@ export async function PATCH(request: NextRequest) {
     const canCancel = interest.sender_id === auth.user.id && status === 'CANCELLED';
     if (!canResolve && !canCancel) return NextResponse.json({ success: false, error: 'You cannot perform this action.' }, { status: 403 });
 
-    const { data: updated, error: updateError } = await insforgeAdmin.database
+    const { data: updated, error: updateError } = await dbAdmin.database
       .from('interest_requests').update({ status }).eq('id', id).eq('status', 'PENDING').select(INTEREST_SELECT).single();
     if (updateError) throw updateError;
     if (status === 'ACCEPTED' || status === 'DECLINED') {
       const isAccepted = status === 'ACCEPTED';
-      const { error: notificationError } = await insforgeAdmin.database.from('notifications').insert([{
+      const { error: notificationError } = await dbAdmin.database.from('notifications').insert([{
         user_id: interest.sender_id,
         title: isAccepted ? 'Interest accepted' : 'Interest declined',
         description: isAccepted

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_ROLES, rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 const CONVERSATION_SELECT =
   '*,participantA:users!participant_a_id(id,name,avatar_url,profile:matrimonial_profiles(display_name,photos:profile_photos(url,is_primary,is_approved))),participantB:users!participant_b_id(id,name,avatar_url,profile:matrimonial_profiles(display_name,photos:profile_photos(url,is_primary,is_approved))),messages(id,text,created_at,sender_id,is_read)';
@@ -9,7 +9,7 @@ export async function GET() {
   const auth = await requireUser();
   if (auth.response) return auth.response;
   try {
-    let query = insforgeAdmin.database.from('conversations').select(CONVERSATION_SELECT);
+    let query = dbAdmin.database.from('conversations').select(CONVERSATION_SELECT);
     if (!ADMIN_ROLES.has(auth.user.role)) {
       query = query.or(`participant_a_id.eq.${auth.user.id},participant_b_id.eq.${auth.user.id}`);
     }
@@ -37,8 +37,8 @@ export async function POST(request: NextRequest) {
     }
 
     const [outgoing, incoming] = await Promise.all([
-      insforgeAdmin.database.from('interest_requests').select('id').eq('sender_id', auth.user.id).eq('receiver_id', otherUserId).eq('status', 'ACCEPTED').maybeSingle(),
-      insforgeAdmin.database.from('interest_requests').select('id').eq('sender_id', otherUserId).eq('receiver_id', auth.user.id).eq('status', 'ACCEPTED').maybeSingle(),
+      dbAdmin.database.from('interest_requests').select('id').eq('sender_id', auth.user.id).eq('receiver_id', otherUserId).eq('status', 'ACCEPTED').maybeSingle(),
+      dbAdmin.database.from('interest_requests').select('id').eq('sender_id', otherUserId).eq('receiver_id', auth.user.id).eq('status', 'ACCEPTED').maybeSingle(),
     ]);
     if (outgoing.error || incoming.error) throw outgoing.error ?? incoming.error;
     if (!outgoing.data && !incoming.data) {
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     }
 
     const [participantAId, participantBId] = [auth.user.id, otherUserId].sort();
-    const { data: existing, error: existingError } = await insforgeAdmin.database.from('conversations')
+    const { data: existing, error: existingError } = await dbAdmin.database.from('conversations')
       .select(CONVERSATION_SELECT)
       .eq('participant_a_id', participantAId)
       .eq('participant_b_id', participantBId)
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     if (existingError) throw existingError;
     if (existing) return NextResponse.json({ success: true, data: existing, created: false });
 
-    const { data: conversation, error } = await insforgeAdmin.database.from('conversations').insert([{
+    const { data: conversation, error } = await dbAdmin.database.from('conversations').insert([{
       participant_a_id: participantAId,
       participant_b_id: participantBId,
       last_message_text: null,

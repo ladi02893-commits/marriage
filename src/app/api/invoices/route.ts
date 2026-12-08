@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { ADMIN_ROLES, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 export async function GET() {
   const auth = await requireUser();
   if (auth.response) return auth.response;
   try {
-    let query = insforgeAdmin.database.from('invoices').select('*');
+    let query = dbAdmin.database.from('invoices').select('*');
     if (!ADMIN_ROLES.has(auth.user.role)) query = query.eq('user_id', auth.user.id);
     const { data, error } = await query.order('date', { ascending: false });
     if (error) throw error;

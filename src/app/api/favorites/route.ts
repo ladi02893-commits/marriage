@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { toProfileDto } from '@/lib/profile-dto';
 
 const FAVORITE_SELECT = 'id,user_id,target_profile_id,created_at,targetProfile:matrimonial_profiles!target_profile_id(*,photos:profile_photos(*),educationCareer:education_careers(*),lifestyle:lifestyles(*),familyInfo:family_infos(*),partnerPreferences:partner_preferences(*),privacySettings:privacy_settings(*),user:users(id,phone,whatsapp_number,profile_id_code,is_verified,is_whatsapp_verified,is_email_verified,account_status))';
@@ -19,7 +19,7 @@ async function mapFavorite(row: Record<string, any>) {
 export async function GET() {
   const auth = await requireUser();
   if (auth.response) return auth.response;
-  const { data, error } = await insforgeAdmin.database.from('favorites')
+  const { data, error } = await dbAdmin.database.from('favorites')
     .select(FAVORITE_SELECT).eq('user_id', auth.user.id).order('created_at', { ascending: false });
   if (error) return NextResponse.json({ success: false, error: 'Favorites could not be loaded.' }, { status: 503 });
   return NextResponse.json({ success: true, data: await Promise.all((data ?? []).map(mapFavorite)) });
@@ -33,18 +33,18 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     if (typeof body.targetProfileId !== 'string') return NextResponse.json({ success: false, error: 'Profile ID is required.' }, { status: 400 });
-    const { data: target, error: targetError } = await insforgeAdmin.database.from('matrimonial_profiles')
+    const { data: target, error: targetError } = await dbAdmin.database.from('matrimonial_profiles')
       .select('id,user_id,approval_status').eq('id', body.targetProfileId).maybeSingle();
     if (targetError) throw targetError;
     if (!target || target.user_id === auth.user.id || target.approval_status !== 'APPROVED') {
       return NextResponse.json({ success: false, error: 'Profile is unavailable.' }, { status: 404 });
     }
-    const { data: existing } = await insforgeAdmin.database.from('favorites')
+    const { data: existing } = await dbAdmin.database.from('favorites')
       .select(FAVORITE_SELECT).eq('user_id', auth.user.id).eq('target_profile_id', target.id).maybeSingle();
     if (existing) {
       return NextResponse.json({ success: true, data: await mapFavorite(existing) });
     }
-    const { data, error } = await insforgeAdmin.database.from('favorites').insert([{
+    const { data, error } = await dbAdmin.database.from('favorites').insert([{
       user_id: auth.user.id, target_profile_id: target.id,
     }]).select(FAVORITE_SELECT).single();
     if (error) throw error;
@@ -62,7 +62,7 @@ export async function DELETE(request: NextRequest) {
   if (auth.response) return auth.response;
   const targetProfileId = request.nextUrl.searchParams.get('targetProfileId');
   if (!targetProfileId) return NextResponse.json({ success: false, error: 'Profile ID is required.' }, { status: 400 });
-  const { error } = await insforgeAdmin.database.from('favorites').delete()
+  const { error } = await dbAdmin.database.from('favorites').delete()
     .eq('user_id', auth.user.id).eq('target_profile_id', targetProfileId);
   if (error) return NextResponse.json({ success: false, error: 'Favorite could not be removed.' }, { status: 500 });
   return NextResponse.json({ success: true });

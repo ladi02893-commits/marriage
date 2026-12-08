@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rejectCrossSiteMutation, requireAdmin } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { toSafeUser } from '@/lib/user-dto';
 
 const USER_SELECT = 'id,email,name,role,is_verified,subscription_tier,account_status,avatar_url,phone,last_login_at,profile_id_code,whatsapp_number,is_whatsapp_verified,is_email_verified,total_connections,used_connections,remaining_connections,assigned_consultant_id,session_version,created_at,updated_at,profile:matrimonial_profiles(id,display_name,approval_status,photos:profile_photos(url,is_primary,is_approved))';
@@ -9,7 +9,7 @@ export async function GET() {
   const auth = await requireAdmin();
   if (auth.response) return auth.response;
   try {
-    const { data, error } = await insforgeAdmin.database.from('users').select(USER_SELECT).order('created_at', { ascending: false });
+    const { data, error } = await dbAdmin.database.from('users').select(USER_SELECT).order('created_at', { ascending: false });
     if (error) throw error;
     return NextResponse.json({ success: true, data: (data ?? []).map(toSafeUser), total: data?.length ?? 0 });
   } catch (error) {
@@ -26,7 +26,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
     if (typeof body.id !== 'string') return NextResponse.json({ success: false, error: 'User ID is required.' }, { status: 400 });
-    const { data: current, error: currentError } = await insforgeAdmin.database.from('users')
+    const { data: current, error: currentError } = await dbAdmin.database.from('users')
       .select('id,role,session_version,total_connections,used_connections').eq('id', body.id).maybeSingle();
     if (currentError) throw currentError;
     if (!current) return NextResponse.json({ success: false, error: 'User not found.' }, { status: 404 });
@@ -77,10 +77,10 @@ export async function PATCH(request: NextRequest) {
     }
     if (!Object.keys(update).length) return NextResponse.json({ success: false, error: 'No valid changes supplied.' }, { status: 400 });
 
-    const { data, error } = await insforgeAdmin.database.from('users').update(update).eq('id', body.id).select(USER_SELECT).single();
+    const { data, error } = await dbAdmin.database.from('users').update(update).eq('id', body.id).select(USER_SELECT).single();
     if (error) throw error;
     if (typeof body.isVerified === 'boolean') {
-      await insforgeAdmin.database
+      await dbAdmin.database
         .from('matrimonial_profiles')
         .update({
           verification_badge: body.isVerified ? 'APPROVED' : 'UNVERIFIED',

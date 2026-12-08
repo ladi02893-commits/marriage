@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { AUTH_COOKIE_MAX_AGE, AUTH_COOKIE_NAME, signAuthToken } from '@/lib/auth';
 import { rejectCrossSiteMutation, requireAdmin } from '@/lib/api-auth';
 import { toSafeUser } from '@/lib/user-dto';
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     if (typeof body.userId !== 'string' || !body.userId) {
       return NextResponse.json({ success: false, error: 'User ID is required.' }, { status: 400 });
     }
-    const { data: targetUser, error } = await insforgeAdmin.database
+    const { data: targetUser, error } = await dbAdmin.database
       .from('users')
       .select('id,email,name,role,is_verified,subscription_tier,account_status,avatar_url,phone,profile_id_code,whatsapp_number,is_whatsapp_verified,is_email_verified,total_connections,used_connections,remaining_connections,assigned_consultant_id,session_version,created_at,profile:matrimonial_profiles(id,photos:profile_photos(url,is_primary))')
       .eq('id', body.userId)

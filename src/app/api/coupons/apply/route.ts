@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rejectCrossSiteMutation } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 export async function POST(request: NextRequest) {
   const crossSite = rejectCrossSiteMutation(request);
@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: coupon, error } = await insforgeAdmin.database
+    const { data: coupon, error } = await dbAdmin.database
       .from('coupons')
       .select('*')
       .eq('code', code)

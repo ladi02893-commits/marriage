@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import {
   AUTH_COOKIE_MAX_AGE,
   AUTH_COOKIE_NAME,
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: user, error } = await insforgeAdmin.database
+    const { data: user, error } = await dbAdmin.database
       .from('users')
       .select(LOGIN_SELECT)
       .eq('email', email)
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
       role: user.role,
       sessionVersion: user.session_version ?? 0,
     });
-    const { error: loginUpdateError } = await insforgeAdmin.database
+    const { error: loginUpdateError } = await dbAdmin.database
       .from('users')
       .update({ last_login_at: new Date().toISOString() })
       .eq('id', user.id);

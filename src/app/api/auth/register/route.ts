@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import {
   AUTH_COOKIE_MAX_AGE,
   AUTH_COOKIE_NAME,
@@ -42,8 +42,8 @@ export async function POST(request: NextRequest) {
     const password = typeof body.password === 'string' ? body.password : '';
 
     const [settingsRes, cmsRes] = await Promise.all([
-      insforgeAdmin.database.from('system_settings').select('*').eq('id', 'default-settings').maybeSingle(),
-      insforgeAdmin.database.from('cms_contents').select('data').eq('key', 'system_settings_extended').maybeSingle(),
+      dbAdmin.database.from('system_settings').select('*').eq('id', 'default-settings').maybeSingle(),
+      dbAdmin.database.from('cms_contents').select('data').eq('key', 'system_settings_extended').maybeSingle(),
     ]);
     const dbSettings = settingsRes.data as Record<string, any> | null;
     const extended = (cmsRes.data?.data as Record<string, any> | null) ?? {};
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: existing, error: existingError } = await insforgeAdmin.database
+    const { data: existing, error: existingError } = await dbAdmin.database
       .from('users')
       .select('id')
       .eq('email', email)
@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
 
       let emailSent = false;
       try {
-        const emailResult = await insforgeAdmin.emails.send({
+        const emailResult = await dbAdmin.emails.send({
           to: email,
           subject: `${code} — Your Email Verification Code`,
           html: `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:16px">
@@ -169,7 +169,7 @@ export async function POST(request: NextRequest) {
     const displayName = resolvedUsername || resolvedFirstName;
     const profileIdCode = `${prefix}${randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`;
 
-    const { data: newUser, error: userError } = await insforgeAdmin.database
+    const { data: newUser, error: userError } = await dbAdmin.database
       .from('users')
       .insert([{
         email,
@@ -194,7 +194,7 @@ export async function POST(request: NextRequest) {
     if (userError || !newUser) throw userError ?? new Error('User could not be created.');
     createdUserId = newUser.id;
 
-    const { data: profile, error: profileError } = await insforgeAdmin.database
+    const { data: profile, error: profileError } = await dbAdmin.database
       .from('matrimonial_profiles')
       .insert([{
         user_id: newUser.id,
@@ -218,12 +218,12 @@ export async function POST(request: NextRequest) {
     if (profileError || !profile) throw profileError ?? new Error('Profile could not be created.');
 
     const childWrites = [
-      insforgeAdmin.database.from('education_careers').insert([{
+      dbAdmin.database.from('education_careers').insert([{
         profile_id: profile.id,
         highest_degree: 'Not specified',
         profession: 'Not specified',
       }]),
-      insforgeAdmin.database.from('lifestyles').insert([{
+      dbAdmin.database.from('lifestyles').insert([{
         profile_id: profile.id,
         height: 'Not specified',
         diet: 'HALAL_ONLY',
@@ -232,14 +232,14 @@ export async function POST(request: NextRequest) {
         mother_tongue: 'Urdu',
         languages_spoken: ['Urdu'],
       }]),
-      insforgeAdmin.database.from('family_infos').insert([{
+      dbAdmin.database.from('family_infos').insert([{
         profile_id: profile.id,
         family_type: 'NUCLEAR',
         family_values: 'MODERATE',
         brothers_count: 0,
         sisters_count: 0,
       }]),
-      insforgeAdmin.database.from('partner_preferences').insert([{
+      dbAdmin.database.from('partner_preferences').insert([{
         profile_id: profile.id,
         min_age: 20,
         max_age: 38,
@@ -249,14 +249,14 @@ export async function POST(request: NextRequest) {
         professions: [],
         countries: ['Pakistan'],
       }]),
-      insforgeAdmin.database.from('privacy_settings').insert([{
+      dbAdmin.database.from('privacy_settings').insert([{
         profile_id: profile.id,
         photo_visibility: 'ONLY_ACCEPTED_INTERESTS',
         contact_visibility: 'ONLY_ACCEPTED_INTERESTS',
         show_age: true,
         show_income: false,
       }]),
-      insforgeAdmin.database.from('notifications').insert([{
+      dbAdmin.database.from('notifications').insert([{
         user_id: newUser.id,
         title: 'Complete your profile & select your Marriage Bureau',
         description: 'Fill out all required and optional profile details, choose your Marriage Bureau name, and submit your profile for Admin approval.',
@@ -278,7 +278,7 @@ export async function POST(request: NextRequest) {
           : '',
     });
 
-    const { data: fullProfile, error: fetchProfileError } = await insforgeAdmin.database
+    const { data: fullProfile, error: fetchProfileError } = await dbAdmin.database
       .from('matrimonial_profiles')
       .select('*,photos:profile_photos(*),educationCareer:education_careers(*),lifestyle:lifestyles(*),familyInfo:family_infos(*),partnerPreferences:partner_preferences(*),privacySettings:privacy_settings(*),user:users(id,phone,whatsapp_number,profile_id_code,is_verified,is_whatsapp_verified,is_email_verified,account_status,assigned_consultant_id)')
       .eq('id', profile.id)
@@ -313,7 +313,7 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     if (createdUserId) {
-      const { error: rollbackError } = await insforgeAdmin.database.from('users').delete().eq('id', createdUserId);
+      const { error: rollbackError } = await dbAdmin.database.from('users').delete().eq('id', createdUserId);
       if (rollbackError) console.error('Registration rollback failed:', rollbackError.message);
     }
     console.error('Registration error:', error);

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { MatchingService } from '@/lib/matching-service';
 import { toProfileDto } from '@/lib/profile-dto';
 
@@ -16,19 +16,19 @@ export async function GET() {
   const auth = await requireUser();
   if (auth.response) return auth.response;
   try {
-    const { data: ownProfile, error: ownError } = await insforgeAdmin.database.from('matrimonial_profiles')
+    const { data: ownProfile, error: ownError } = await dbAdmin.database.from('matrimonial_profiles')
       .select(MATCH_SELECT).eq('user_id', auth.user.id).maybeSingle();
     if (ownError) throw ownError;
     if (!ownProfile) return NextResponse.json({ success: false, error: 'Complete your profile before viewing matches.' }, { status: 409 });
 
-    let query = insforgeAdmin.database.from('matrimonial_profiles').select(MATCH_SELECT)
+    let query = dbAdmin.database.from('matrimonial_profiles').select(MATCH_SELECT)
       .eq('approval_status', 'APPROVED').neq('user_id', auth.user.id);
     if (ownProfile.gender === 'MALE') query = query.eq('gender', 'FEMALE');
     if (ownProfile.gender === 'FEMALE') query = query.eq('gender', 'MALE');
     const { data: candidates, error } = await query.limit(100);
     if (error) throw error;
 
-    const { data: accepted, error: acceptedError } = await insforgeAdmin.database.from('interest_requests')
+    const { data: accepted, error: acceptedError } = await dbAdmin.database.from('interest_requests')
       .select('sender_id,receiver_id').eq('status', 'ACCEPTED')
       .or(`sender_id.eq.${auth.user.id},receiver_id.eq.${auth.user.id}`);
     if (acceptedError) throw acceptedError;
@@ -53,7 +53,7 @@ export async function GET() {
           .map(async (photo: Record<string, any>) => {
             let url = photo.url;
             if (photo.storage_key) {
-              const { data, error } = await insforgeAdmin.storage.from('profile-photos')
+              const { data, error } = await dbAdmin.storage.from('profile-photos')
                 .createSignedUrl(photo.storage_key, 60 * 60);
               if (error) throw error;
               url = data?.signedUrl ?? url;

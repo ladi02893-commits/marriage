@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_ROLES, rejectCrossSiteMutation, requireAdmin, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
+import { isValidSignedStorageUrl } from '@/lib/storage/signed-url';
 
 function mapVerification(item: Record<string, any>) {
   const user = Array.isArray(item.user) ? item.user[0] : item.user;
@@ -29,7 +30,7 @@ async function withSignedDocuments(item: Record<string, any>) {
   ] as const;
   await Promise.all(fields.map(async ([keyField, urlField]) => {
     if (!item[keyField]) return;
-    const { data, error } = await insforgeAdmin.storage
+    const { data, error } = await dbAdmin.storage
       .from('verification-documents')
       .createSignedUrl(item[keyField], 15 * 60);
     if (error) throw error;
@@ -42,7 +43,7 @@ export async function GET() {
   const auth = await requireUser();
   if (auth.response) return auth.response;
   try {
-    let query = insforgeAdmin.database.from('verification_requests').select('*,user:users(id,name,email,avatar_url,role,profile_id_code)');
+    let query = dbAdmin.database.from('verification_requests').select('*,user:users(id,name,email,avatar_url,role,profile_id_code)');
     if (!ADMIN_ROLES.has(auth.user.role)) query = query.eq('user_id', auth.user.id);
     const { data, error } = await query.order('submitted_at', { ascending: false });
     if (error) throw error;
@@ -73,18 +74,18 @@ export async function POST(request: NextRequest) {
     const documentBackKey = typeof body.documentBackKey === 'string' ? body.documentBackKey.trim() : '';
     const ownUpload = (url: string, key: string) => {
       if (!key.startsWith(`${auth.user.id}/verifications/`) && !key.startsWith(`${auth.user.id}/verification-documents/`)) return false;
-      try { return new URL(url).origin === new URL(process.env.INSFORGE_URL!).origin; } catch { return false; }
+      return isValidSignedStorageUrl(url, 'verification-documents', key);
     };
     if (!ownUpload(documentFrontUrl, documentFrontKey) || !ownUpload(selfieUrl, selfieKey) ||
       (documentBackUrl || documentBackKey ? !documentBackUrl || !documentBackKey || !ownUpload(documentBackUrl, documentBackKey) : false)) {
       return NextResponse.json({ success: false, error: 'Upload verification files through your own account first.' }, { status: 400 });
     }
-    const { data: pending, error: pendingError } = await insforgeAdmin.database.from('verification_requests')
+    const { data: pending, error: pendingError } = await dbAdmin.database.from('verification_requests')
       .select('id').eq('user_id', auth.user.id).eq('status', 'PENDING').maybeSingle();
     if (pendingError) throw pendingError;
     if (pending) return NextResponse.json({ success: false, error: 'A verification request is already pending.' }, { status: 409 });
 
-    const { data: created, error } = await insforgeAdmin.database.from('verification_requests').insert([{
+    const { data: created, error } = await dbAdmin.database.from('verification_requests').insert([{
       user_id: auth.user.id,
       document_type: documentType,
       document_front_url: documentFrontUrl,
@@ -115,31 +116,31 @@ export async function PATCH(request: NextRequest) {
     if (!id || !['APPROVED', 'REJECTED'].includes(status)) {
       return NextResponse.json({ success: false, error: 'Valid verification ID and status are required.' }, { status: 400 });
     }
-    const { data: current, error: currentError } = await insforgeAdmin.database.from('verification_requests')
+    const { data: current, error: currentError } = await dbAdmin.database.from('verification_requests')
       .select('*').eq('id', id).eq('status', 'PENDING').maybeSingle();
     if (currentError) throw currentError;
     if (!current) return NextResponse.json({ success: false, error: 'Pending verification not found.' }, { status: 409 });
 
     if (status === 'APPROVED') {
       const [userResult, profileResult] = await Promise.all([
-        insforgeAdmin.database.from('users').update({ is_verified: true }).eq('id', current.user_id),
-        insforgeAdmin.database.from('matrimonial_profiles').update({ verification_badge: 'APPROVED', is_identity_verified: true }).eq('user_id', current.user_id),
+        dbAdmin.database.from('users').update({ is_verified: true }).eq('id', current.user_id),
+        dbAdmin.database.from('matrimonial_profiles').update({ verification_badge: 'APPROVED', is_identity_verified: true }).eq('user_id', current.user_id),
       ]);
       if (userResult.error || profileResult.error) throw userResult.error ?? profileResult.error;
     } else {
-      const { error: profileRejectError } = await insforgeAdmin.database
+      const { error: profileRejectError } = await dbAdmin.database
         .from('matrimonial_profiles')
         .update({ verification_badge: 'REJECTED', is_identity_verified: false })
         .eq('user_id', current.user_id);
       if (profileRejectError) throw profileRejectError;
     }
-    const { data: updated, error } = await insforgeAdmin.database.from('verification_requests').update({
+    const { data: updated, error } = await dbAdmin.database.from('verification_requests').update({
       status,
       reviewer_notes: typeof body.reviewerNotes === 'string' ? body.reviewerNotes.trim().slice(0, 1000) : null,
       reviewed_at: new Date().toISOString(),
     }).eq('id', id).eq('status', 'PENDING').select().single();
     if (error) throw error;
-    const { error: notificationError } = await insforgeAdmin.database.from('notifications').insert([{
+    const { error: notificationError } = await dbAdmin.database.from('notifications').insert([{
       user_id: current.user_id,
       title: status === 'APPROVED' ? 'Identity verification approved' : 'Identity verification update',
       description: status === 'APPROVED'

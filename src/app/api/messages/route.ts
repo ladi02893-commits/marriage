@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_ROLES, rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 async function getAuthorizedConversation(conversationId: string, userId: string, allowAdmin = false) {
-  const { data, error } = await insforgeAdmin.database.from('conversations')
+  const { data, error } = await dbAdmin.database.from('conversations')
     .select('id,participant_a_id,participant_b_id')
     .eq('id', conversationId)
     .maybeSingle();
@@ -35,13 +35,13 @@ export async function GET(request: NextRequest) {
     }
     const isParticipant = conversation.participant_a_id === auth.user.id || conversation.participant_b_id === auth.user.id;
     if (isParticipant) {
-      await insforgeAdmin.database.from('messages')
+      await dbAdmin.database.from('messages')
         .update({ is_read: true })
         .eq('conversation_id', conversationId)
         .neq('sender_id', auth.user.id)
         .eq('is_read', false);
     }
-    const { data, error } = await insforgeAdmin.database.from('messages')
+    const { data, error } = await dbAdmin.database.from('messages')
       .select('*,sender:users(id,name,avatar_url)')
       .eq('conversation_id', conversationId)
       .order('created_at', { ascending: true });
@@ -70,20 +70,20 @@ export async function POST(request: NextRequest) {
     if (!conversation) {
       return NextResponse.json({ success: false, error: 'Conversation not found.' }, { status: 404 });
     }
-    const { data: message, error } = await insforgeAdmin.database.from('messages').insert([{
+    const { data: message, error } = await dbAdmin.database.from('messages').insert([{
       conversation_id: conversationId,
       sender_id: auth.user.id,
       text: messageText,
       is_read: false,
     }]).select('*,sender:users(id,name,avatar_url)').single();
     if (error) throw error;
-    const { error: updateError } = await insforgeAdmin.database.from('conversations').update({
+    const { error: updateError } = await dbAdmin.database.from('conversations').update({
       last_message_text: messageText.slice(0, 200),
       last_message_time: new Date().toISOString(),
     }).eq('id', conversationId);
     if (updateError) throw updateError;
     const recipientId = conversation.participant_a_id === auth.user.id ? conversation.participant_b_id : conversation.participant_a_id;
-    const { error: notifError } = await insforgeAdmin.database.from('notifications').insert([{
+    const { error: notifError } = await dbAdmin.database.from('notifications').insert([{
       user_id: recipientId,
       title: `New message from ${auth.user.name}`,
       description: messageText.slice(0, 120),

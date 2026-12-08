@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ADMIN_ROLES, rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 
 const SUPPORT_SELECT = '*,user:users(id,name,email,profile_id_code),messages:ticket_messages(*)';
 
@@ -34,7 +34,7 @@ type ApiRecord = Record<string, any>;
 export async function GET() {
   const auth = await requireUser();
   if (auth.response) return auth.response;
-  let query = insforgeAdmin.database.from('support_tickets').select(SUPPORT_SELECT);
+  let query = dbAdmin.database.from('support_tickets').select(SUPPORT_SELECT);
   if (!ADMIN_ROLES.has(auth.user.role)) query = query.eq('user_id', auth.user.id);
   const { data, error } = await query.order('updated_at', { ascending: false });
   if (error) return NextResponse.json({ success: false, error: 'Support tickets could not be loaded.' }, { status: 503 });
@@ -54,18 +54,18 @@ export async function POST(request: NextRequest) {
     if (subject.length < 3 || message.length < 10) {
       return NextResponse.json({ success: false, error: 'A subject and detailed message are required.' }, { status: 400 });
     }
-    const { data: ticket, error } = await insforgeAdmin.database.from('support_tickets').insert([{
+    const { data: ticket, error } = await dbAdmin.database.from('support_tickets').insert([{
       user_id: auth.user.id, subject, category, status: 'OPEN', priority: 'NORMAL',
     }]).select().single();
     if (error || !ticket) throw error ?? new Error('Ticket insert failed.');
-    const { error: messageError } = await insforgeAdmin.database.from('ticket_messages').insert([{
+    const { error: messageError } = await dbAdmin.database.from('ticket_messages').insert([{
       ticket_id: ticket.id, sender: 'USER', sender_name: auth.user.name, text: message,
     }]);
     if (messageError) {
-      await insforgeAdmin.database.from('support_tickets').delete().eq('id', ticket.id);
+      await dbAdmin.database.from('support_tickets').delete().eq('id', ticket.id);
       throw messageError;
     }
-    const { data: created, error: readError } = await insforgeAdmin.database.from('support_tickets').select(SUPPORT_SELECT).eq('id', ticket.id).single();
+    const { data: created, error: readError } = await dbAdmin.database.from('support_tickets').select(SUPPORT_SELECT).eq('id', ticket.id).single();
     if (readError) throw readError;
     return NextResponse.json({ success: true, data: mapTicket(created) }, { status: 201 });
   } catch (error) {
@@ -82,7 +82,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
     const id = typeof body.id === 'string' ? body.id : '';
-    const { data: ticket, error: ticketError } = await insforgeAdmin.database.from('support_tickets').select('id,user_id,status').eq('id', id).maybeSingle();
+    const { data: ticket, error: ticketError } = await dbAdmin.database.from('support_tickets').select('id,user_id,status').eq('id', id).maybeSingle();
     if (ticketError) throw ticketError;
     if (!ticket) return NextResponse.json({ success: false, error: 'Support ticket not found.' }, { status: 404 });
     const admin = ADMIN_ROLES.has(auth.user.role);
@@ -90,19 +90,19 @@ export async function PATCH(request: NextRequest) {
 
     if (typeof body.text === 'string' && body.text.trim()) {
       const replyText = body.text.trim().slice(0, 4000);
-      const { error } = await insforgeAdmin.database.from('ticket_messages').insert([{
+      const { error } = await dbAdmin.database.from('ticket_messages').insert([{
         ticket_id: id,
         sender: admin ? 'AGENT' : 'USER',
         sender_name: auth.user.name,
         text: replyText,
       }]);
       if (error) throw error;
-      const { error: updateError } = await insforgeAdmin.database.from('support_tickets').update({
+      const { error: updateError } = await dbAdmin.database.from('support_tickets').update({
         status: admin ? 'WAITING_FOR_USER' : 'IN_PROGRESS',
       }).eq('id', id);
       if (updateError) throw updateError;
       if (admin && ticket.user_id !== auth.user.id) {
-        const { error: notifError } = await insforgeAdmin.database.from('notifications').insert([{
+        const { error: notifError } = await dbAdmin.database.from('notifications').insert([{
           user_id: ticket.user_id,
           title: 'Support ticket reply',
           description: replyText.slice(0, 140),
@@ -115,7 +115,7 @@ export async function PATCH(request: NextRequest) {
       if (!admin || !['OPEN', 'IN_PROGRESS', 'WAITING_FOR_USER', 'RESOLVED', 'CLOSED'].includes(body.status)) {
         return NextResponse.json({ success: false, error: 'Administrator access and a valid status are required.' }, { status: 403 });
       }
-      const { error } = await insforgeAdmin.database.from('support_tickets').update({ status: body.status }).eq('id', id);
+      const { error } = await dbAdmin.database.from('support_tickets').update({ status: body.status }).eq('id', id);
       if (error) throw error;
     } else {
       return NextResponse.json({ success: false, error: 'Reply text or status is required.' }, { status: 400 });

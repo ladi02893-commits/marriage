@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AUTH_COOKIE_MAX_AGE, AUTH_COOKIE_NAME, hashPassword, signAuthToken, verifyPassword } from '@/lib/auth';
 import { rejectCrossSiteMutation, requireUser } from '@/lib/api-auth';
-import { insforgeAdmin } from '@/lib/insforge/server';
+import { dbAdmin } from '@/lib/db/server';
 import { checkRateLimit, clearRateLimit } from '@/lib/rate-limit';
 
 const BLOCKED_PASSWORDS = new Set(['password', 'password123', 'admin123', '12345678', 'qwerty123']);
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Choose a different password of 8 to 128 characters.' }, { status: 400 });
     }
 
-    const { data: user, error: lookupError } = await insforgeAdmin.database.from('users')
+    const { data: user, error: lookupError } = await dbAdmin.database.from('users')
       .select('id,email,role,password_hash,session_version').eq('id', auth.user.id).maybeSingle();
     if (lookupError) throw lookupError;
     if (!user || !(await verifyPassword(currentPassword, user.password_hash ?? ''))) {
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     }
 
     const sessionVersion = (user.session_version ?? 0) + 1;
-    const { data: updated, error: updateError } = await insforgeAdmin.database.from('users')
+    const { data: updated, error: updateError } = await dbAdmin.database.from('users')
       .update({ password_hash: await hashPassword(newPassword), session_version: sessionVersion })
       .eq('id', user.id).eq('session_version', user.session_version ?? 0).select('id').maybeSingle();
     if (updateError) throw updateError;
