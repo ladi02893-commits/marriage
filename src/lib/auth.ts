@@ -6,7 +6,11 @@ export { AUTH_COOKIE_MAX_AGE, AUTH_COOKIE_NAME } from './auth-constants';
 import { AUTH_COOKIE_NAME } from './auth-constants';
 
 function getJwtSecret(): Uint8Array {
-  const secret = process.env.JWT_SECRET?.trim();
+  const raw = process.env.JWT_SECRET?.trim() ?? '';
+  const secret =
+    (raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))
+      ? raw.slice(1, -1).trim()
+      : raw;
   if (!secret || secret.length < 32) {
     throw new Error('JWT_SECRET must be configured with at least 32 characters.');
   }

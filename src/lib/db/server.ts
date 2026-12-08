@@ -78,10 +78,21 @@ const RELATIONS: Record<string, Record<string, RelationDef>> = {
   },
 };
 
+function cleanEnv(value: string | undefined): string {
+  const trimmed = value?.trim() ?? '';
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 function requiredServerEnv(name: 'DATABASE_URL'): string {
-  const value = process.env[name]?.trim();
+  const value = cleanEnv(process.env[name]);
   if (!value) {
-    throw new Error(`${name} is required. Run \`neon deploy\` or set DATABASE_URL in .env.local.`);
+    throw new Error(`${name} is required. Run \`neon deploy\` or set DATABASE_URL in .env.`);
   }
   return value;
 }
@@ -97,7 +108,14 @@ export function getDbPool(): Pool {
       max: 5,
       idleTimeoutMillis: 15_000,
     });
-    attachDatabasePool(cachedPool);
+    cachedPool.on('error', (err) => {
+      console.error('Postgres pool idle error:', err.message);
+    });
+    try {
+      attachDatabasePool(cachedPool);
+    } catch (err) {
+      console.warn('attachDatabasePool skipped:', err);
+    }
     cachedDatabaseUrl = url;
   }
   return cachedPool;
@@ -113,10 +131,10 @@ let cachedS3: S3Client | null = null;
 
 export function getNeonS3Client(): S3Client {
   if (!cachedS3) {
-    const endpoint = process.env.AWS_ENDPOINT_URL_S3?.trim();
-    const region = process.env.AWS_REGION?.trim() || 'us-east-2';
-    const accessKeyId = process.env.AWS_ACCESS_KEY_ID?.trim();
-    const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY?.trim();
+    const endpoint = cleanEnv(process.env.AWS_ENDPOINT_URL_S3);
+    const region = cleanEnv(process.env.AWS_REGION) || 'us-east-2';
+    const accessKeyId = cleanEnv(process.env.AWS_ACCESS_KEY_ID);
+    const secretAccessKey = cleanEnv(process.env.AWS_SECRET_ACCESS_KEY);
 
     if (!endpoint || !accessKeyId || !secretAccessKey) {
       throw new Error('Neon Object Storage credentials (AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) are required.');

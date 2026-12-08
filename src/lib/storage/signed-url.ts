@@ -10,7 +10,11 @@ const VALID_BUCKET_RE = /^[a-z0-9-]+$/;
 const SAFE_KEY_RE = /^[a-zA-Z0-9/_.-]+$/;
 
 function getSigningSecret(): string {
-  const secret = process.env.JWT_SECRET?.trim();
+  const raw = process.env.JWT_SECRET?.trim() ?? '';
+  const secret =
+    (raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))
+      ? raw.slice(1, -1).trim()
+      : raw;
   if (!secret || secret.length < 32) {
     throw new Error('JWT_SECRET must be configured with at least 32 characters.');
   }
