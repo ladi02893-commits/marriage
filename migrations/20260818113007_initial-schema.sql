@@ -1,4 +1,4 @@
--- InsForge Initial Database Schema Migration for TRUEPAIR Matrimonial Bureau
+-- Initial Database Schema Migration for TRUEPAIR Matrimonial Bureau
 
 -- 1. Helper function for updated_at if not present
 CREATE OR REPLACE FUNCTION update_modified_column()

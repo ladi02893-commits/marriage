@@ -6,16 +6,19 @@ import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createRealtimeClient } from '@neon/realtime/client';
 
 function loadEnvLocal() {
-  const envPath = path.resolve(process.cwd(), '.env.local');
   const env = { ...process.env };
-  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
-    if (val) env[key] = val;
+  for (const name of ['.env', '.env.local']) {
+    const envPath = path.resolve(process.cwd(), name);
+    if (!fs.existsSync(envPath)) continue;
+    for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const val = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
+      if (val && !env[key]) env[key] = val;
+    }
   }
   return env;
 }

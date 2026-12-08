@@ -41,8 +41,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# InsForge & AI agent skills
-.insforge
+# Neon & AI agent skills
+.neon
 .agent
 .agents
 .augment
@@ -55,4 +55,3 @@ next-env.d.ts
 .roo
 .trae
 .windsurf
-.neon

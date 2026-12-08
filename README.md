@@ -5,8 +5,8 @@ Private matrimonial and matchmaking platform built with Next.js and Neon (Lakeba
 ## Local setup
 
 1. Install dependencies with `npm install`.
-2. Provision and pull Neon environment variables into `.env.local` with `neon deploy` (or `neon env pull`).
-3. Ensure `JWT_SECRET` (32+ random characters) and `NEXT_PUBLIC_APP_URL` are set in `.env.local`.
+2. Provision and pull Neon environment variables into `.env` with `neon deploy` (or `neon env pull`).
+3. Ensure `JWT_SECRET` (32+ random characters) and `NEXT_PUBLIC_APP_URL` are set in `.env`.
 4. Apply migrations (and optionally restore a backup) via direct unpooled connection: `node scripts/setup-neon-db.mjs`.
 5. Run `npm run dev` and open `http://localhost:3000`.
 
